@@ -69,6 +69,24 @@
   var DEMO_USER = { id: 'demo-admin', principal: 'DEMO-001', name: '体验访客', role: 'admin', must_change_password: false, status: 'active' };
   var TOKEN = 'demo-only-token-not-for-production';
 
+  // V2.9.7 演示节次：与教师新建预约页的节次按钮一一对应
+  var PERIODS = [
+    { id: 'p1', name: '第 1 节', sort_no: 1, starts_local: '08:00', ends_local: '08:45' },
+    { id: 'p2', name: '第 2 节', sort_no: 2, starts_local: '08:55', ends_local: '09:40' },
+    { id: 'p3', name: '第 3 节', sort_no: 3, starts_local: '10:00', ends_local: '10:45' },
+    { id: 'p4', name: '第 4 节', sort_no: 4, starts_local: '10:55', ends_local: '11:40' },
+    { id: 'p5', name: '第 5 节', sort_no: 5, starts_local: '14:00', ends_local: '14:45' },
+    { id: 'p6', name: '第 6 节', sort_no: 6, starts_local: '14:55', ends_local: '15:40' },
+    { id: 'p7', name: '第 7 节', sort_no: 7, starts_local: '16:00', ends_local: '16:45' },
+    { id: 'p8', name: '第 8 节', sort_no: 8, starts_local: '16:55', ends_local: '17:40' }
+  ];
+  // 仅占用少量时段，保证「荐」角标与候补入口都能在体验站看到
+  var DEMO_RESERVATIONS = [
+    { id: 'demo-res-1', lab_id: 'lab-101', user_id: 'demo-teacher', user_name: '李老师', date: '2026-12-30', period_ids: ['p1', 'p2'], status: 'approved', source: 'teacher', starts_at: '2026-12-30T08:00:00+08:00', ends_at: '2026-12-30T09:40:00+08:00' },
+    { id: 'demo-res-2', lab_id: 'lab-401', user_id: 'demo-teacher', user_name: '刘老师', date: '2026-12-30', period_ids: ['p3'], status: 'approved', source: 'teacher', starts_at: '2026-12-30T10:00:00+08:00', ends_at: '2026-12-30T10:45:00+08:00' }
+  ];
+  var DEMO_WAITLIST = [];
+
   function page(items, url) {
     var p = 1, limit = 20;
     try {
@@ -108,7 +126,33 @@
       return { data: Object.assign({}, sc, { images: gallery }) };
     }
     if (method === 'GET' && clean === '/showcases') return { data: page(showcases, rawUrl) };
-    if (method === 'GET' && (clean === '/periods' || clean === '/holidays' || clean === '/equipment' || clean === '/equipment/options' || clean === '/rosters' || clean === '/journal' || clean === '/growth' || clean === '/projects' || clean === '/feedback' || clean === '/notifications/unread-count')) {
+    // V2.9.7 智能时段推荐：冷门节次优先，标记「荐」角标
+    if (method === 'GET' && clean === '/v2-ext/suite/recommend-slots') {
+      var slots = PERIODS.map(function (p, i) {
+        return Object.assign({}, p, { period_id: p.id, bookings: i < 3 ? 0 : 1, recommended: i < 3, reason: i < 3 ? '近期预约较少，更容易申请成功' : '' });
+      });
+      return { data: { lab_id: (body && body.lab_id) || 'lab-101', days: 30, slots: slots } };
+    }
+    // V2.9.7 全局搜索（业务数据演示；功能入口由前端本地索引提供）
+    if (method === 'GET' && clean === '/v2-ext/search') return { data: { items: [], total: 0 } };
+    // V2.9.7 候补排队：状态仅 waiting/promoted/cancelled，无签到字段
+    if (method === 'GET' && clean === '/reservations/waitlist') return { data: page(DEMO_WAITLIST, rawUrl) };
+    if (method === 'POST' && clean === '/reservations/waitlist') {
+      var wl = Object.assign({ id: 'demo-wl-' + Date.now(), status: 'waiting', created_at: new Date().toISOString() }, body || {});
+      DEMO_WAITLIST.push(wl);
+      return { data: wl };
+    }
+    if (method === 'POST' && clean.indexOf('/reservations/waitlist/') === 0) {
+      var wid = clean.split('/')[3];
+      DEMO_WAITLIST = DEMO_WAITLIST.filter(function (x) { return x.id !== wid; });
+      return { data: { id: wid, status: 'cancelled' } };
+    }
+    // 节次列表：教师新建预约页期待直接数组
+    if (method === 'GET' && clean === '/periods') return { data: PERIODS };
+    // 预约列表：用于时段占用与「荐」角标免遮挡判断
+    if (method === 'GET' && clean === '/reservations') return { data: page(DEMO_RESERVATIONS, rawUrl) };
+
+    if (method === 'GET' && (clean === '/holidays' || clean === '/equipment' || clean === '/equipment/options' || clean === '/rosters' || clean === '/journal' || clean === '/growth' || clean === '/projects' || clean === '/feedback' || clean === '/notifications/unread-count')) {
       if (clean === '/notifications/unread-count') return { data: { unread: 0 } };
       return { data: page([], rawUrl) };
     }
@@ -136,5 +180,5 @@
     }
     return originalFetch.apply(window, arguments);
   };
-  window.__DEMO_SITE__ = { repo: REPO, version: 'V2.4.42', mode: 'static-demo' };
+  window.__DEMO_SITE__ = { repo: REPO, version: 'V2.9.7', mode: 'static-demo' };
 })();

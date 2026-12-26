@@ -1,0 +1,1 @@
+import{w as t}from"./index-DywTOMCZ.js";function o(e,r){return t("/recycle-bin/batch-delete",{method:"POST",body:JSON.stringify({module:e,ids:r})})}const n={list:e=>t(`/recycle-bin${e?`?module=${encodeURIComponent(e)}`:""}`),restore:e=>t(`/recycle-bin/${e}/restore`,{method:"POST"})};export{o as b,n as r};
