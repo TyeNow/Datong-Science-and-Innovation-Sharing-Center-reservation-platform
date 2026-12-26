@@ -125,10 +125,7 @@ web Dockerfile 使用 `npm ci`，需要先在 Node 24 下生成 `package-lock.js
 前端代码修改后，按以下步骤同步 `gh-pages` 体验站：
 
 ```bash
-cd apps/web
-npm run build
-cd ../..
-node scripts/build-demo-site.mjs   # 生成 .demo-site/（含 demo-api.js、index.html、.nojekyll）
+node scripts/build-demo-site.mjs   # 自动以 /<仓库名>/ 为 base 构建 apps/web/.demo-dist 并生成 .demo-site/（含 .nojekyll）
 # 将 .demo-site/ 内全部内容提交到 gh-pages 分支根目录
 ```
 
