@@ -2,7 +2,7 @@
 
 - 地址：https://tyenow.github.io/Datong-Science-and-Innovation-Sharing-Center-reservation-platform/
 - 版本：V2.9.10（与当前主分支源码同步构建）
-- 说明：本体验站由真实前端构建产物 `apps/web/dist` 生成，所有 `/api/v1/*` 请求由 `demo-api.js` 在浏览器内以演示数据应答，**不连接生产数据库、不使用 dt.ty2c.com**。
+- 说明：本体验站由真实前端源码按 `apps/web/.demo-dist`（Vite base 指向体验站子路径）构建生成，所有 `/api/v1/*` 请求由 `demo-api.js` 在浏览器内以演示数据应答，**不连接生产数据库、不使用 dt.ty2c.com**。
 - 原有成果已清空（成果列表初始为空）；访客在页面内新建的数据只保存在当前浏览器内存中，刷新后恢复初始状态。
 
 ## 体验账号与密码
@@ -19,10 +19,9 @@
 
 ## 重新生成
 
-在源码根目录执行：
+在源码根目录执行（脚本会自动以 `/Datong-Science-and-Innovation-Sharing-Center-reservation-platform/` 为 base 运行一次 Vite 构建到 `apps/web/.demo-dist`）：
 
 ```bash
-cd apps/web && npm run build && cd ../..
 node scripts/build-demo-site.mjs
 ```
 
