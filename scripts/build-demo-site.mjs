@@ -275,7 +275,12 @@ const DEMO_API = String.raw`(function () {
     if (method === 'GET' && (clean === '/showcases/students' || clean === '/student-showcases')) {
       return { data: page(showcases, rawUrl) };
     }
-    if (method === 'GET' && clean === '/showcases') return { data: page(showcases, rawUrl) };
+    if (method === 'GET' && (clean === '/showcases' || clean === '/showcases/admin' || clean === '/showcases/review')) {
+      return { data: page(showcases, rawUrl) };
+    }
+    if (method === 'GET' && clean === '/stats/activity-counts') {
+      return { data: { auto_count: 0, corrected_count: 0, correction: null } };
+    }
     if (method === 'GET' && clean.indexOf('/showcases/') === 0) {
       var sc = showcases.find(function (s) { return s.id === clean.split('/')[2]; });
       if (!sc) return { __status: 404, code: 40401, message: '成果不存在（体验站已清空原有成果）' };
