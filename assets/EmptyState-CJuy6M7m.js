@@ -1,1 +1,0 @@
-import{j as t}from"./react-CU9iUVRi.js";import{E as a,B as i,ah as o,ai as c,ab as e}from"./antd-DmEudbz9.js";const s={inbox:t.jsx(e,{}),search:t.jsx(c,{}),image:t.jsx(o,{})};function l(n){return t.jsx(a,{image:s[n.kind??"inbox"],description:n.text,children:n.action?t.jsx(i,{className:"touch",onClick:n.action.onClick,children:n.action.label}):null})}export{l as E};
