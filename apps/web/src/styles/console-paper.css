@@ -1,0 +1,496 @@
+/* ==========================================================================
+   V2.5.9 · 工作台记录纸（Console on Record Paper）
+   --------------------------------------------------------------------------
+   目标：工作台（/admin、/teacher、/student、/xxx/v2/*）与公开首页、登录页
+   共用同一张纸。做法是把 docs/design-tokens.css 的语义 token 在跑到这里时
+   整组指向 record-paper 的 --rp-*，因此 app.css 里所有 var(--bg/--surface/
+   --fg/--accent/…) 一次性换色，不需要逐条重写选择器。
+
+   · 侧栏：纸面 + 墨字，选中的项是一条朱砂竖线 + 墨色左滑块
+   · 顶栏：与首页同一种纸质磨砂，一键登录同款「反相」主按钮
+   · 内容：卡片保留原有 8/12px 圆角与轻微投影（工作台是高频操作用的，
+     这里不该掷骰子）；只换颜色、去掉蓝色阴影
+   · 主题拨杆按反馈只放在页脚，顶栏不再重复
+   · 注意：本文件必须排在 app.css / home-archive.css 之后（main.tsx 已保证）
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. 语义 token 重定向：亮色 = 记录纸，暗色 = 暗房
+   --accent-on 始终取 --rp-bg：亮色下是「墨底 + 纸字」，暗色下是「纸底 + 墨字」
+   -------------------------------------------------------------------------- */
+:root {
+  --bg: var(--rp-bg);
+  --surface: var(--rp-surface);
+  --fg: var(--rp-ink);
+  --fg-2: color-mix(in srgb, var(--rp-ink) 82%, var(--rp-bg));
+  --muted: var(--rp-muted);
+  --meta: color-mix(in srgb, var(--rp-muted) 88%, var(--rp-bg));
+  --accent: var(--rp-ink);
+  --accent-on: var(--rp-bg);
+  --accent-hover: color-mix(in srgb, var(--rp-ink) 86%, var(--rp-seal));
+  --accent-active: color-mix(in srgb, var(--rp-ink) 72%, var(--rp-seal));
+  --border: var(--rp-line);
+  --border-soft: color-mix(in srgb, var(--rp-line) 60%, var(--rp-bg));
+  --surface-warm: var(--rp-head);
+  --nav-bg: var(--rp-head);
+  --nav-fg: var(--rp-ink);
+  --nav-active: var(--rp-seal);
+  --elev-ring: 0 0 0 1px var(--rp-line);
+  --elev-raised: 0 10px 28px color-mix(in srgb, var(--rp-ink) 12%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--rp-seal) 34%, transparent);
+}
+
+/* --------------------------------------------------------------------------
+   2. 外壳：整页纸面 + 顶部一条极淡的暖色渐变，替掉旧的浅蓝渐变
+   -------------------------------------------------------------------------- */
+.app-shell,
+.app-shell .ant-layout {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--rp-bg) 70%, var(--rp-head)) 0%, var(--rp-bg) 26%)
+    !important;
+  color: var(--rp-ink);
+}
+.app-shell.ant-layout { min-height: 100dvh; }
+
+/* 侧栏：纸面，右侧一条细线；选中项 = 朱砂竖线 */
+.app-sider {
+  background: var(--rp-head) !important;
+  border-right: 1px solid var(--rp-line-strong);
+  box-shadow: none !important;
+}
+.app-sider .ant-menu { background: transparent !important; }
+.app-sider .ant-menu-item {
+  color: var(--rp-muted) !important;
+  border-radius: 3px !important;
+  font-size: 13px;
+}
+.app-sider .ant-menu-item:hover {
+  background: color-mix(in srgb, var(--rp-ink) 6%, transparent) !important;
+  color: var(--rp-ink) !important;
+}
+.app-sider .ant-menu-item-selected {
+  background: color-mix(in srgb, var(--rp-ink) 10%, transparent) !important;
+  color: var(--rp-ink) !important;
+  border-left: 2px solid var(--rp-seal);
+  font-weight: 600;
+}
+.app-sider .ant-menu-item-selected .ant-menu-title-content { color: var(--rp-ink) !important; }
+.app-sider .ant-menu-item-divider { border-color: var(--rp-line) !important; }
+
+.app-brand {
+  border-bottom: 1px solid var(--rp-line);
+  background: transparent;
+}
+.app-brand-mark { color: var(--rp-ink); }
+/* 白色版校徽只适合深底：亮色下反相压成墨色，暗色下保持原样 */
+html[data-theme='light'] .app-brand-logo {
+  filter: invert(1) brightness(0.32) sepia(0.12) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.08));
+}
+html[data-theme='dark'] .app-brand-logo {
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.28));
+}
+.app-brand-sub { color: var(--rp-muted); letter-spacing: 0.08em; }
+.app-brand-group {
+  color: var(--rp-seal);
+  font-family: var(--rp-mono);
+  letter-spacing: 0.16em;
+}
+
+/* 顶栏：纸质磨砂 */
+.app-shell .ant-layout-header.app-header {
+  background: color-mix(in srgb, var(--rp-head) 88%, transparent) !important;
+  border-bottom: 1px solid var(--rp-line);
+  box-shadow: none;
+  color: var(--rp-ink);
+  backdrop-filter: blur(10px);
+}
+.app-header-title strong { color: var(--rp-ink); }
+.app-header-greeting { color: var(--rp-muted); font-family: var(--rp-mono); letter-spacing: 0.04em; }
+.app-header-emblem { filter: none; }
+.app-header-user {
+  background: var(--rp-bg);
+  border: 1px solid var(--rp-line);
+  color: var(--rp-ink);
+  border-radius: 3px;
+}
+.app-avatar {
+  background: var(--rp-ink);
+  color: var(--rp-bg);
+  border-radius: 2px;
+}
+.app-header .ant-btn-text { color: var(--rp-muted); }
+.app-header .ant-btn-text:hover { background: color-mix(in srgb, var(--rp-ink) 8%, transparent); color: var(--rp-ink); }
+.app-header .ant-badge .ant-badge-count { background: var(--rp-seal); box-shadow: none; }
+.app-header .ant-badge-dot { background: var(--rp-seal); }
+
+/* --------------------------------------------------------------------------
+   3. 内容区：卡片 / 计数卡 / 表格 / 空状态
+   -------------------------------------------------------------------------- */
+.app-content { color: var(--rp-ink); }
+
+.surface,
+.count-card,
+.ant-card {
+  background: var(--rp-surface) !important;
+  border: 1px solid var(--rp-line) !important;
+  color: var(--rp-ink);
+  box-shadow: none !important;
+}
+.surface:hover,
+.count-card:hover { border-color: var(--rp-line-strong) !important; }
+
+.app-content .count-card {
+  background: var(--rp-surface) !important;
+  border: 1px solid var(--rp-line) !important;
+  box-shadow: none;
+}
+.app-content .count-card strong { color: var(--rp-ink); }
+.count-card span, .count-card .meta { color: var(--rp-muted); }
+.count-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--rp-ink) 9%, transparent) !important;
+  border-color: var(--rp-line-strong) !important;
+}
+
+.page-title { color: var(--rp-ink); font-family: var(--rp-serif); letter-spacing: 0.02em; }
+.muted, .meta { color: var(--rp-muted); }
+
+.ant-table,
+.ant-table-container,
+.ant-table-cell,
+.ant-table-thead > tr > th {
+  background: var(--rp-surface) !important;
+  color: var(--rp-ink) !important;
+  border-color: var(--rp-line) !important;
+}
+.ant-table-thead > tr > th {
+  font-family: var(--rp-mono);
+  font-size: 11px !important;
+  letter-spacing: 0.08em;
+  color: var(--rp-muted) !important;
+}
+.ant-table-tbody > tr:hover > td,
+.ant-table-tbody > tr.ant-table-row:hover > td {
+  background: color-mix(in srgb, var(--rp-ink) 5%, transparent) !important;
+}
+
+.ant-empty-description { color: var(--rp-muted); }
+
+/* 输入控件与弹层 */
+.ant-input,
+.ant-input-affix-wrapper,
+.ant-select-selector,
+.ant-picker,
+.ant-input-number,
+textarea.ant-input {
+  background: var(--rp-bg) !important;
+  border-color: var(--rp-line) !important;
+  color: var(--rp-ink) !important;
+}
+.ant-input::placeholder { color: var(--rp-muted) !important; }
+.ant-input:focus,
+.ant-input-affix-wrapper-focused,
+.ant-select-focused .ant-select-selector,
+.ant-picker-focused {
+  border-color: var(--rp-seal) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--rp-seal) 20%, transparent) !important;
+}
+.ant-select-dropdown,
+.ant-dropdown-menu,
+.ant-popover-inner,
+.ant-modal-content,
+.ant-drawer-content {
+  background: var(--rp-surface) !important;
+  color: var(--rp-ink) !important;
+  border: 1px solid var(--rp-line-strong);
+}
+.ant-dropdown-menu-item:hover,
+.ant-select-item-option-active { background: color-mix(in srgb, var(--rp-ink) 7%, transparent) !important; }
+
+/* 主按钮 = 反相（亮色墨底纸字 / 暗色纸底墨字），与首页「一键登录」同一套 */
+.ant-btn-primary:not(.ant-btn-dangerous) {
+  background: var(--rp-ink) !important;
+  border-color: var(--rp-ink) !important;
+  color: var(--rp-bg) !important;
+  box-shadow: none !important;
+}
+.ant-btn-primary:not(.ant-btn-dangerous):hover {
+  background: var(--rp-seal) !important;
+  border-color: var(--rp-seal) !important;
+  color: var(--rp-bg) !important;
+  box-shadow: none !important;
+}
+.ant-btn-default {
+  background: transparent !important;
+  border-color: var(--rp-line-strong) !important;
+  color: var(--rp-ink) !important;
+}
+.ant-btn-default:hover { border-color: var(--rp-seal) !important; color: var(--rp-seal) !important; }
+.ant-btn-link { color: var(--rp-seal) !important; }
+.ant-btn-link:disabled { color: var(--rp-muted) !important; }
+.ant-btn:focus-visible,
+a:focus-visible,
+button:focus-visible { outline: 2px solid var(--rp-seal); outline-offset: 2px; }
+
+.ant-tag { border-radius: 2px; }
+.ant-pagination-item-active { border-color: var(--rp-seal) !important; }
+.ant-pagination-item-active a { color: var(--rp-seal) !important; }
+.ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn { color: var(--rp-ink) !important; }
+.ant-tabs-ink-bar { background: var(--rp-seal) !important; }
+
+/* --------------------------------------------------------------------------
+   4. 页脚：纸质面板 + 主题拨杆（反馈：切换主题放在工作台页脚）
+   -------------------------------------------------------------------------- */
+.app-footer.app-footer-card {
+  background: var(--rp-head);
+  border: 1px solid var(--rp-line);
+  border-radius: 4px;
+  box-shadow: none;
+  color: var(--rp-muted);
+}
+.app-footer-brand { color: var(--rp-ink); font-weight: 600; }
+.app-footer-bottom { color: var(--rp-muted); font-family: var(--rp-mono); letter-spacing: 0.04em; }
+.app-footer-links a { color: var(--rp-seal); }
+.app-footer-links span { color: var(--rp-muted); }
+.app-footer-credits {
+  border-top: 1px dashed var(--rp-line);
+  color: var(--rp-muted);
+  flex-wrap: wrap;
+}
+.app-footer-credits > span:first-child { font-family: var(--rp-mono); letter-spacing: 0.06em; }
+.app-footer .theme-toggle {
+  height: 32px;
+  border-color: var(--rp-line-strong);
+  color: var(--rp-muted);
+}
+.app-footer .theme-toggle .pub-theme-option { padding-inline: 8px; font-size: 10px; letter-spacing: 0.1em; gap: 5px; }
+.app-footer .theme-follow { padding: 4px 7px; font-size: 9px; }
+.app-footer .theme-switch { margin-right: 4px; }
+.app-footer .footer-dev {
+  border: 1px solid var(--rp-line-strong);
+  background: var(--rp-surface);
+  color: var(--rp-ink);
+}
+.app-footer .footer-dev strong { color: var(--rp-seal); }
+.app-footer .footer-dev:hover { border-color: var(--rp-seal); color: var(--rp-seal); }
+
+/* 通知面板：与纸面同色，未读只靠一枚朱砂圆点 */
+.kc-notice-panel { background: var(--rp-bg) !important; border: 1px solid var(--rp-line-strong) !important; }
+.kc-notice-item.is-unread { background: color-mix(in srgb, var(--rp-ink) 5%, transparent); }
+.kc-notice-dot { background: var(--rp-seal); }
+
+/* 窄屏底栏 */
+.mobile-tab {
+  background: color-mix(in srgb, var(--rp-head) 94%, transparent);
+  border-top: 1px solid var(--rp-line-strong);
+  backdrop-filter: blur(12px);
+}
+.mobile-tab a { color: var(--rp-muted); }
+.mobile-tab a.active { color: var(--rp-seal); }
+
+/* 窄屏遮罩、滚动条等杂项收口到纸色 */
+html { scrollbar-color: var(--rp-line-strong) var(--rp-bg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .app-sider .ant-menu-item,
+  .count-card,
+  .app-footer .theme-toggle { transition: none !important; }
+}
+
+/* 页脚右半：拨杆 + 开发者署名并排，窄屏自动换行 */
+.app-footer-credit-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+@media (max-width: 600px) {
+  .app-footer-credit-right { width: 100%; justify-content: space-between; }
+  .app-footer .theme-toggle { height: 32px; }
+}
+
+/* 内容里的文字链接与强调数字：统一朱砂，不再用旧的品牌蓝 */
+.app-content a:not(.ant-btn):not(.ant-menu-item a) { color: var(--rp-seal); }
+.app-content a:not(.ant-btn):hover { color: var(--rp-ink); }
+.app-header-user .ant-tag { background: var(--rp-surface) !important; border-color: var(--rp-line-strong) !important; color: var(--rp-muted) !important; }
+
+/* ==========================================================================
+   5. V2.6.0 色板收口：app.css 里仍有一批硬编码的品牌蓝，逐个换回纸色
+   （用户反馈「色调没有完全变动」——成长工作台的深蓝头图就是来源之一）
+   ========================================================================== */
+
+/* 成长工作台页头：从深蓝渐变换成墨底纸字，右侧圆弧改为纸色细线 */
+.v2-head {
+  /* 反相面板：亮色墨底纸字 / 暗色纸底墨字。
+     早前直接用 --rp-ink 与 --rp-bg 互换，暗色下 --rp-ink 是浅色，
+     于是页头凭空变成一块刺眼白板。 */
+  background: var(--rp-panel) !important;
+  color: var(--rp-panel-fg) !important;
+  box-shadow: none !important;
+  border-radius: 3px !important;
+}
+.v2-head::after { border-color: color-mix(in srgb, var(--rp-panel-fg) 22%, transparent) !important; }
+.v2-head h1 { color: var(--rp-panel-fg) !important; font-family: var(--rp-serif); letter-spacing: 0.02em; }
+.v2-head p { color: color-mix(in srgb, var(--rp-panel-fg) 78%, transparent) !important; }
+.v2-eyebrow {
+  color: color-mix(in srgb, var(--rp-panel-fg) 72%, transparent) !important;
+  font-family: var(--rp-mono);
+}
+.v2-head .ant-btn-default,
+.v2-head .ant-tag {
+  background: transparent !important;
+  border-color: color-mix(in srgb, var(--rp-panel-fg) 40%, transparent) !important;
+  color: var(--rp-panel-fg) !important;
+}
+.v2-head .ant-btn-default:hover {
+  border-color: var(--rp-panel-fg) !important;
+  color: var(--rp-panel-fg) !important;
+}
+
+/* 二级导航：白卡片 → 纸面，选中项反相 */
+.v2-subnav {
+  background: var(--rp-surface) !important;
+  border: 1px solid var(--rp-line) !important;
+  border-radius: 3px !important;
+  box-shadow: none !important;
+}
+.v2-subnav a { color: var(--rp-muted) !important; }
+.v2-subnav a:hover { background: color-mix(in srgb, var(--rp-ink) 7%, transparent) !important; color: var(--rp-ink) !important; }
+.v2-subnav a.active { background: var(--rp-panel) !important; color: var(--rp-panel-fg) !important; }
+
+/* 统计条 / 增长卡片 / 面板头 */
+.v2-stat-strip {
+  background: var(--rp-line) !important;
+  border-color: var(--rp-line) !important;
+  border-radius: 3px !important;
+}
+.v2-stat-strip > div { background: var(--rp-surface) !important; }
+.v2-stat-strip span { color: var(--rp-muted) !important; }
+
+.v2hub-stat {
+  background: var(--rp-surface) !important;
+  border: 1px solid var(--rp-line) !important;
+  border-left: 3px solid var(--rp-panel) !important;
+  border-radius: 3px !important;
+}
+.v2hub-stat--green { border-left-color: var(--rp-success) !important; }
+.v2hub-stat--gold { border-left-color: var(--rp-warn) !important; }
+.v2hub-stat--purple { border-left-color: var(--rp-muted) !important; }
+.v2hub-stat--cyan { border-left-color: var(--rp-blue) !important; }
+.v2hub-stat-label, .v2hub-stat-hint { color: var(--rp-muted) !important; }
+.v2hub-stat-value { color: var(--rp-ink) !important; }
+.v2hub-panel.ant-card { border-color: var(--rp-line) !important; }
+.v2hub-panel .ant-card-head { background: var(--rp-head) !important; border-color: var(--rp-line) !important; }
+.v2hub-module {
+  background: var(--rp-bg) !important;
+  border: 1px solid var(--rp-line) !important;
+  border-radius: 3px !important;
+  color: var(--rp-ink) !important;
+}
+.v2hub-module:hover { border-color: var(--rp-seal) !important; }
+
+/* 提示条：蓝 → 纸色描边 + 朱砂竖线 */
+.v2-notice {
+  background: color-mix(in srgb, var(--rp-surface) 78%, transparent) !important;
+  border: 1px solid var(--rp-line) !important;
+  border-left: 3px solid var(--rp-seal) !important;
+  color: var(--rp-ink) !important;
+  border-radius: 2px !important;
+}
+.v2-notice strong { color: var(--rp-seal) !important; }
+.v2-notice--amber {
+  border-left-color: var(--rp-warn) !important;
+  background: var(--rp-warn-bg) !important;
+  color: var(--rp-ink) !important;
+}
+.v2-notice--amber strong { color: var(--rp-warn) !important; }
+.v2-toolbar-total { color: var(--rp-muted) !important; }
+
+/* 图表 / 其他零散的浅蓝背景与深蓝文字 */
+.v2hub-switch .meta { color: var(--rp-muted); }
+
+/* 基础组件收口：弹层 / 引导 / 提示卡原本是白底蓝边，统一到纸色 */
+.ant-modal-content,
+.ant-modal-header,
+.ant-tour-inner,
+.ant-tour-panel,
+.ant-popover-inner,
+.ant-notification-notice {
+  background: var(--rp-surface) !important;
+  color: var(--rp-ink) !important;
+}
+.ant-modal-header { border-bottom: 1px solid var(--rp-line) !important; }
+.ant-modal-title,
+.ant-tour-title,
+.ant-popover-title { color: var(--rp-ink) !important; font-family: var(--rp-serif); }
+.ant-tour-description,
+.ant-modal-body { color: var(--rp-muted) !important; }
+.ant-tour-panel { border: 1px solid var(--rp-line-strong) !important; box-shadow: 0 18px 48px color-mix(in srgb, var(--rp-ink) 16%, transparent) !important; }
+.ant-tour-inner { border: 1px solid var(--rp-line-strong) !important; box-shadow: 0 18px 48px color-mix(in srgb, var(--rp-ink) 16%, transparent) !important; }
+.ant-tour-arrow::before { background: var(--rp-surface) !important; }
+.ant-tour-footer { border-top: 1px solid var(--rp-line) !important; }
+.ant-tour-indicator-active { background: var(--rp-seal) !important; }
+.ant-tour-indicator { background: var(--rp-line-strong) !important; }
+.ant-modal-close { color: var(--rp-muted) !important; }
+.ant-modal-close:hover { color: var(--rp-seal) !important; }
+
+/* 面板说明卡：从浅蓝灰改为纸底细边 */
+.app-content .v2hub-panel-help,
+.v2hub-panel-help {
+  background: var(--rp-bg) !important;
+  border: 1px solid var(--rp-line) !important;
+  border-left: 3px solid var(--rp-seal) !important;
+  color: var(--rp-ink) !important;
+}
+.v2hub-panel-help strong,
+.v2hub-panel-help b { color: var(--rp-ink) !important; }
+.v2hub-panel-help .ant-tag { background: var(--rp-surface) !important; border-color: var(--rp-line-strong) !important; color: var(--rp-muted) !important; }
+
+/* 顶栏工具栏按钮与图标：墨色，悬停转朱砂 */
+.app-header .ant-btn-text { color: var(--rp-muted) !important; }
+.app-header .ant-btn-text:hover { background: color-mix(in srgb, var(--rp-ink) 8%, transparent) !important; color: var(--rp-ink) !important; }
+
+/* ==========================================================================
+   6. 富文本编辑器增强：H4 层级、激活态、键盘焦点、代码块
+   （app.css 里的 .rte 基础样式保留，这里只补新增能力，纸色 token 单一来源）
+   ========================================================================== */
+
+/* 标题按钮组：H2/H3/H4 与「正文」共用一条基线，字号统一，不喧宾夺主 */
+.rte-toolbar .rte-btn { font-family: var(--rp-mono); letter-spacing: 0.02em; }
+.rte-toolbar .rte-btn.is-active {
+  background: color-mix(in srgb, var(--rp-seal) 12%, transparent) !important;
+  color: var(--rp-seal) !important;
+}
+
+/* 键盘可达：焦点必须看得见（朱砂细环 + 偏移，和全站 focus 规则一致） */
+.rte-toolbar .rte-btn:focus-visible,
+.rte-toolbar .ant-select:focus-visible {
+  outline: 2px solid var(--rp-seal);
+  outline-offset: 2px;
+}
+
+/* 正文区：补上 H4 层级（H2/H3 在 app.css 已定义） */
+.rte-content .rte-prose h4 { margin: 18px 0 8px; font-size: 16px; font-weight: 650; }
+
+/* 正文区：链接与图片说明跟公开页保持同一套纸色 */
+.rte-content .rte-prose a { color: var(--rp-seal); text-decoration: underline; text-underline-offset: 3px; }
+.rte-content .rte-prose code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--rp-bg);
+  font-family: var(--rp-mono);
+  font-size: 13px;
+}
+.rte-content .rte-prose pre {
+  padding: 12px 14px;
+  border: 1px solid var(--rp-line);
+  border-radius: 8px;
+  background: var(--rp-bg);
+  overflow-x: auto;
+}
+.rte-content .rte-prose pre code { padding: 0; background: none; }
+.rte-content .rte-prose li p { margin: 0 0 6px; }
+.rte-content .rte-prose li > p:last-child { margin-bottom: 0; }
+
+/* 字数计数：贴右但不抢眼 */
+.rte-count { color: var(--rp-muted); font-family: var(--rp-mono); }

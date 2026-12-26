@@ -1,10 +1,11 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import { Prisma } from "../../generated/prisma";
 import { Errors } from "../../common/errors/app-error";
 import { mapPgError } from "../../common/errors/pg-error";
 import { AuthUser } from "../../common/guards/auth.types";
 import { PrismaService } from "../../common/prisma/prisma.service";
 import { currentSchoolYear } from "./v2-rubric-presets";
+import { YearArchiveGuard, assertYearWritable } from "./year-archive.guard";
 
 type Q = Record<string, string | undefined>;
 type Row = Record<string, unknown>;
@@ -53,7 +54,10 @@ export interface ProposalField {
  */
 @Injectable()
 export class ProjectLifecycleService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly yearGuard?: YearArchiveGuard,
+  ) {}
 
   private async rows<T extends Row = Row>(sql: Prisma.Sql): Promise<T[]> {
     try {
@@ -448,6 +452,7 @@ export class ProjectLifecycleService {
     // 通过 → 立项
     const studentId = str(row.student_id, 64);
     const year = currentSchoolYear();
+    await assertYearWritable(this.yearGuard, year);
     const student = await this.rows<Row>(Prisma.sql`
       SELECT class_name, grade FROM users WHERE id = ${studentId}::uuid
     `);
@@ -913,6 +918,7 @@ export class ProjectLifecycleService {
       64,
     );
     if (!projectId) {
+      await assertYearWritable(this.yearGuard, currentSchoolYear());
       const owner = await this.rows<Row>(Prisma.sql`
         SELECT class_name FROM users WHERE id = ${str(team.owner_id, 64)}::uuid
       `);

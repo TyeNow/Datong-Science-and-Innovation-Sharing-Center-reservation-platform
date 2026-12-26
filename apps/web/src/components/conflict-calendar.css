@@ -1,0 +1,255 @@
+/* ==========================================================================
+   V2.9 · 冲突日历样式
+   --------------------------------------------------------------------------
+   记录在纸上的「实验室 × 节次」排班表。全部使用全站 token（--surface /
+   --accent / --rp-* / --muted），亮暗主题自动适配，不引入新的硬编码色。
+   ========================================================================== */
+
+.cc-modal .ant-modal-content {
+  background: var(--surface, var(--rp-surface));
+  color: var(--fg, var(--rp-ink));
+}
+.cc-modal .ant-modal-header,
+.cc-detail-modal .ant-modal-header {
+  background: transparent;
+  border-bottom: 1px solid var(--rp-line, var(--line));
+}
+.cc-modal .ant-modal-title,
+.cc-detail-modal .ant-modal-title {
+  color: var(--fg, var(--rp-ink));
+}
+.cc-detail-modal .ant-modal-content {
+  background: var(--surface, var(--rp-surface));
+  color: var(--fg, var(--rp-ink));
+}
+
+.cc-title { display: inline-flex; align-items: baseline; gap: 10px; font-weight: 700; }
+.cc-title .anticon { color: var(--rp-seal, var(--accent)); }
+.cc-title-sub {
+  font-weight: 400;
+  font-size: 12px;
+  letter-spacing: .08em;
+  color: var(--muted, var(--rp-muted));
+}
+
+.cc-wrap { padding-top: 4px; }
+
+/* 筛选条 */
+.cc-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--rp-line, var(--line));
+  border-radius: 8px;
+  background: var(--surface-warm, var(--rp-bg));
+}
+.cc-filter { display: inline-flex; flex-direction: column; gap: 4px; }
+.cc-filter > span {
+  font-size: 12px;
+  color: var(--muted, var(--rp-muted));
+  letter-spacing: .05em;
+}
+
+/* 汇总条 */
+.cc-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin-top: 14px;
+  padding: 10px 14px;
+  font-size: 13px;
+  border-left: 3px solid var(--rp-blue, var(--accent));
+  background: var(--surface-warm, var(--rp-bg));
+}
+.cc-summary b { font-size: 15px; color: var(--rp-blue, var(--accent)); }
+.cc-sum-booked b { color: var(--rp-blue, var(--accent)); }
+.cc-sum-conflict { color: var(--rp-danger, #b3261e); }
+.cc-sum-conflict b { color: var(--rp-danger, #b3261e); }
+.cc-sum-privacy {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted, var(--rp-muted));
+}
+
+/* 图例 */
+.cc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 14px 0 10px;
+  font-size: 12px;
+  color: var(--muted, var(--rp-muted));
+}
+.cc-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.cc-legend-item i {
+  width: 12px; height: 12px; border-radius: 3px; display: inline-block;
+  border: 1px solid rgba(0,0,0,.12);
+}
+
+/* 矩阵滚动区 */
+.cc-matrix-scroll {
+  max-height: 56vh;
+  overflow: auto;
+  border: 1px solid var(--rp-line, var(--line));
+  border-radius: 8px;
+}
+.cc-loading { display: grid; place-items: center; min-height: 220px; }
+.cc-matrix {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  font-size: 12px;
+}
+.cc-matrix th, .cc-matrix td {
+  border-right: 1px solid var(--rp-line, var(--line));
+  border-bottom: 1px solid var(--rp-line, var(--line));
+  padding: 6px 8px;
+  text-align: center;
+}
+.cc-matrix thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--rp-head, var(--surface));
+  color: var(--fg, var(--rp-ink));
+  white-space: nowrap;
+}
+.cc-matrix thead tr:nth-child(2) th { top: 34px; }
+.cc-rowhead {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  text-align: left !important;
+  min-width: 148px;
+  background: var(--rp-head, var(--surface));
+  color: var(--fg, var(--rp-ink));
+}
+.cc-matrix tbody .cc-rowhead { z-index: 1; }
+.cc-period-head { min-width: 92px; }
+.cc-period-head b { display: block; font-size: 12px; }
+.cc-period-head span { display: block; font-size: 10px; color: var(--muted, var(--rp-muted)); }
+.cc-day-head {
+  background: var(--surface-warm, var(--rp-bg)) !important;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+/* 分组行 */
+.cc-group-row td {
+  position: sticky;
+  left: 0;
+  text-align: left;
+  font-weight: 700;
+  letter-spacing: .08em;
+  background: var(--rp-grid, var(--surface-warm, var(--rp-bg)));
+  color: var(--rp-seal, var(--accent));
+  padding: 6px 10px;
+}
+
+/* 实验室行首 */
+.cc-room {
+  display: inline-block;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-weight: 700;
+  color: var(--rp-blue, var(--accent));
+  margin-right: 6px;
+}
+.cc-labname { color: var(--fg, var(--rp-ink)); }
+.cc-status-tag { margin-left: 6px; }
+
+/* 单元格状态色 */
+.cc-cell { padding: 3px !important; }
+.cc-cell.is-muted { color: var(--muted, var(--rp-muted)); }
+.cc-cell-btn {
+  width: 100%;
+  min-height: 34px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+  color: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+.cc-cell-btn:hover { transform: translateY(-1px); box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.cc-cell-btn:focus-visible { outline: 2px solid var(--rp-seal, var(--accent)); outline-offset: 1px; }
+.cc-cell-btn em { font-style: normal; font-size: 10px; opacity: .75; }
+
+.tone-conflict .cc-cell-btn,
+.cc-legend-item.tone-conflict i {
+  background: var(--rp-danger-bg, #f7e3e1);
+  color: var(--rp-danger, #b3261e);
+  border-color: var(--rp-danger-line, #e6bcb8);
+}
+.tone-booked .cc-cell-btn,
+.cc-legend-item.tone-booked i {
+  background: var(--rp-warn-bg, #f3e6c8);
+  color: var(--rp-warn, #8a6415);
+  border-color: var(--rp-warn-line, #e0cd9f);
+}
+.tone-pending .cc-cell-btn,
+.cc-legend-item.tone-pending i {
+  background: rgba(200,160,60,.14);
+  color: var(--rp-warn, #8a6415);
+  border-color: var(--rp-warn-line, #e0cd9f);
+}
+.tone-free .cc-cell-btn,
+.cc-legend-item.tone-free i {
+  background: var(--rp-success-bg, #e6f2ea);
+  color: var(--rp-success, #1f7a3d);
+  border-color: var(--rp-success-line, #bcdcc6);
+}
+.tone-maintenance .cc-cell-btn,
+.cc-legend-item.tone-maintenance i {
+  background: rgba(120,90,150,.14);
+  color: #8b6fa8;
+  border-color: rgba(120,90,150,.3);
+}
+.tone-closed .cc-cell-btn,
+.cc-legend-item.tone-closed i {
+  background: var(--surface-warm, var(--rp-surface));
+  color: var(--muted, var(--rp-muted));
+  border-color: var(--rp-line, var(--line));
+}
+.cc-legend-item i { border-radius: 3px; }
+
+.cc-footnote {
+  margin: 12px 2px 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted, var(--rp-muted));
+}
+
+/* 详情 */
+.cc-detail-meta p { margin: 6px 0; font-size: 13px; }
+.cc-detail-meta b { color: var(--muted, var(--rp-muted)); font-weight: 600; }
+.cc-detail-bookings { margin-top: 14px; }
+.cc-detail-bookings h4 { margin: 0 0 8px; font-size: 13px; color: var(--fg, var(--rp-ink)); }
+.cc-booking {
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--rp-line, var(--line));
+  border-radius: 6px;
+  background: var(--surface-warm, var(--rp-bg));
+}
+.cc-booking-head { display: flex; align-items: center; gap: 10px; }
+.cc-booking-source { font-size: 12px; color: var(--muted, var(--rp-muted)); }
+.cc-booking-who { margin: 6px 0 2px; font-size: 13px; font-weight: 600; }
+.cc-booking-who.cc-private { color: var(--muted, var(--rp-muted)); font-weight: 400; font-style: italic; }
+.cc-booking-remark { margin: 2px 0; font-size: 12px; }
+.cc-booking-id { margin: 2px 0 0; font-size: 10px; color: var(--muted, var(--rp-muted)); font-family: ui-monospace, monospace; }
+
+@media (max-width: 720px) {
+  .cc-filters { gap: 8px; }
+  .cc-filter { flex: 1 1 130px; }
+  .cc-sum-privacy { margin-left: 0; width: 100%; }
+}

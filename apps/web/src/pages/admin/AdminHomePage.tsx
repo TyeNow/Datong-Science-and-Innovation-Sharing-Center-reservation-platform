@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { StatusBadge } from '../../components/StatusBadge';
 import { EmptyState } from '../../components/EmptyState';
+import { ConflictCalendarModal } from '../../components/ConflictCalendarModal';
 import { ApiError } from '../../lib/http';
 import { AuditOutlined, ExclamationCircleOutlined, FormOutlined } from '../../icons';
 import { jobsApi, requestsApi, reservationsApi, statsApi } from '../../services/resources';
@@ -16,6 +17,7 @@ export function AdminHomePage() {
   const [counts, setCounts] = useState<ActivityCounts | null>(null);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
   async function load() {
     try {
@@ -59,7 +61,7 @@ export function AdminHomePage() {
         <div className="count-card">
           <ExclamationCircleOutlined /> 今日冲突
           <strong>
-            <Link to="/admin/labs">查看日历</Link>
+            <a href="#" onClick={(e) => { e.preventDefault(); setCalendarOpen(true); }}>查看日历</a>
           </strong>
         </div>
       </div>
@@ -95,7 +97,7 @@ export function AdminHomePage() {
       )}
       <section className="surface" style={{ padding: 16 }}>
         <h2 className="page-title">本周占用缩略</h2>
-        <Link to="/admin/labs">打开冲突日历</Link>
+        <a href="#" onClick={(e) => { e.preventDefault(); setCalendarOpen(true); }}>打开冲突日历</a>
       </section>
       {jobs.length > 0 ? (
         <p className="meta">后台任务：{jobs.map((j) => `${j.name ?? 'job'} ${j.status ?? ''}`).join('；')}</p>
@@ -109,6 +111,7 @@ export function AdminHomePage() {
         </p>
       ) : null}
       <CorrectModal open={open} counts={counts} onClose={() => setOpen(false)} onOk={() => void load()} />
+      <ConflictCalendarModal open={calendarOpen} onClose={() => setCalendarOpen(false)} />
     </div>
   );
 }

@@ -49,22 +49,28 @@ export class UsersRepository {
   }
 
   /**
-   * 教师代学生提交时按学号/姓名搜学生。只取三个字段，
-   * 不把手机号、密码状态之类的信息带到代提交页面上。
+   * 教师代学生提交时按学号/姓名搜学生；关键词为空时给一份默认名单，
+   * 让老师打开下拉就能直接挑人，不必先打字。
+   * 只取下拉要显示的字段，不把手机号、密码状态之类的信息带到代提交页面上。
    */
-  searchStudents(keyword: string, take = 10) {
+  searchStudents(keyword: string | undefined, take = 50) {
+    const kw = (keyword ?? "").trim();
     return this.prisma.user.findMany({
       where: {
         role: "student",
         status: "active",
         approvalStatus: "approved",
         deletedAt: null,
-        OR: [
-          { principal: { contains: keyword, mode: "insensitive" } },
-          { name: { contains: keyword, mode: "insensitive" } },
-        ],
+        ...(kw
+          ? {
+              OR: [
+                { principal: { contains: kw, mode: "insensitive" } },
+                { name: { contains: kw, mode: "insensitive" } },
+              ],
+            }
+          : {}),
       },
-      select: { id: true, principal: true, name: true },
+      select: { id: true, principal: true, name: true, className: true },
       orderBy: { principal: "asc" },
       take,
     });
@@ -95,11 +101,78 @@ export class UsersRepository {
     });
   }
 
-  create(data: Prisma.UserCreateInput) {
+  /** 昵称待审列表：只看真正提交了申请的学生。 */
+  listNicknameRequests(status: string) {
+    return this.prisma.user.findMany({
+      where: {
+        deletedAt: null,
+        nicknamePending: { not: null },
+        ...(status === "approved" || status === "rejected"
+          ? { nicknameStatus: status }
+          : status === "all"
+            ? {}
+            : { nicknameStatus: "pending" }),
+      },
+      select: {
+        id: true,
+        principal: true,
+        name: true,
+        nickname: true,
+        nicknamePending: true,
+        nicknameStatus: true,
+        nicknameRejectReason: true,
+        nicknameReviewedAt: true,
+        className: true,
+      },
+      orderBy: { nicknameReviewedAt: "desc" },
+      take: 300,
+    });
+  }
+
+  /** 审核通过：把待审昵称写进 name 与 nickname，并清空待审状态。 */
+  approveNickname(id: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.findFirst({
+        where: { id, deletedAt: null, nicknameStatus: "pending" },
+        select: { nicknamePending: true },
+      });
+      if (!user?.nicknamePending) return { count: 0 };
+      const result = await tx.user.updateMany({
+        where: { id, deletedAt: null, nicknameStatus: "pending" },
+        data: {
+          name: user.nicknamePending,
+          nickname: user.nicknamePending,
+          nicknameStatus: "approved",
+          nicknamePending: null,
+          nicknameRejectReason: null,
+          nicknameReviewedAt: new Date(),
+        },
+      });
+      return { count: result.count };
+    });
+  }
+
+  /** 驳回：保留待审昵称供学生查看改了什么，写回驳回原因。 */
+  rejectNickname(id: string, reason: string) {
+    return this.prisma.user.updateMany({
+      where: { id, deletedAt: null, nicknameStatus: "pending" },
+      data: {
+        nicknameStatus: "rejected",
+        nicknameRejectReason: reason,
+        nicknameReviewedAt: new Date(),
+      },
+    });
+  }
+
+  create(data: Prisma.UserUncheckedCreateInput) {
     return this.prisma.user.create({ data });
   }
 
-  update(id: string, data: Prisma.UserUpdateInput) {
+  /**
+   * 用 Unchecked 输入更新 —— 需要直接写 class_id 这类标量外键，
+   * 走 Checked 的 UserUpdateInput 会因为关系存在而拿不到这些字段。
+   */
+  update(id: string, data: Prisma.UserUncheckedUpdateInput) {
     return this.prisma.user.update({ where: { id }, data });
   }
 

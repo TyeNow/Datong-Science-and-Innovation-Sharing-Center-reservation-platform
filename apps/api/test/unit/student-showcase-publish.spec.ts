@@ -1,16 +1,16 @@
 /**
- * V2.3 · 学生端「发布免审」契约测试（补齐 F1）
+ * 学生成果权限契约（V2.6.8 起学生不再自助发布）
  *
- * 背景：V2.2 的交付口径写明「保留学生端成果入口，发布免审；仅删除成果需提交申请走审核」，
- * 但代码里 POST /showcases 一直挂着 @Roles("admin")，学生既发不了、成果也没有作者归属——
- * 口径写了、代码没落地。三角色走查（#116）就是在这里撞到 403 的。
+ * V2.6.4 曾是「学生自助发布 → pending_review → 申请公开」；
+ * V2.6.8 按反馈改为：成果一律由教师 / 管理员在后台创建并可指定归属学生，
+ * 学生只能查看自己名下成果、申请公开、撤回申请、提交删除申请。
  *
  * 本测试锁住五件事：
- *  1. 学生自助发布走独立前缀 /student-showcases，且只对 student 开放；
- *  2. 发布免审：状态直接 published，不再落 pending_review；
- *  3. 可见性强制 school_only —— 学生不能把成果直接挂到外网；
- *  4. 授权状态不信任客户端：consent_status 固定 unverified，不接受前端传 verified；
- *  5. 删除仍然只能走 showcase-deletion-requests 审核流，学生侧不提供直删接口。
+ *  1. 学生控制器仍只对 student 开放，且已注册；
+ *  2. 学生侧没有创建成果的 POST 路由，service 也没有 createByStudent；
+ *  3. 查看 / 申请公开 / 撤回 / 详情这些只读与申请能力仍在；
+ *  4. 学生侧不能直接删除成果本体（删除走 showcase-deletion-requests 审核流）；
+ *  5. 教师 / 管理员后台仍保留创建成果能力。
  */
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -24,63 +24,41 @@ const STUDENT_CTRL = join(
   'showcases',
   'student-showcases.controller.ts',
 );
+const ADMIN_CTRL = join(API_ROOT, 'src', 'modules', 'showcases', 'showcases.controller.ts');
 const MODULE = join(API_ROOT, 'src', 'modules', 'showcases', 'showcases.module.ts');
-const SCHEMA = join(API_ROOT, 'prisma', 'schema.prisma');
-const MIGRATION = join(
-  API_ROOT,
-  'prisma',
-  'migrations',
-  '0030_showcase_author',
-  'migration.sql',
-);
 
 const service = readFileSync(SERVICE, 'utf8');
 const ctrl = readFileSync(STUDENT_CTRL, 'utf8');
+const adminCtrl = readFileSync(ADMIN_CTRL, 'utf8');
 const mod = readFileSync(MODULE, 'utf8');
-const schema = readFileSync(SCHEMA, 'utf8');
-const migration = readFileSync(MIGRATION, 'utf8');
 
-describe('学生端发布免审（F1 补齐）', () => {
-  it('学生自助发布走独立控制器前缀，且只对 student 开放', () => {
+describe('学生成果权限（V2.6.8 学生不能发布）', () => {
+  it('学生控制器仍只对 student 开放并已注册', () => {
     expect(ctrl).toMatch(/@Controller\(\s*["']student-showcases["']\s*\)/);
     expect(ctrl).toMatch(/@Roles\(\s*["']student["']\s*\)/);
-    // 模块里必须注册了，否则路由不会生效
     expect(mod).toMatch(/StudentShowcasesController/);
   });
 
-  it('发布免审：学生创建即 published', () => {
-    const m = service.match(/async createByStudent\([\s\S]{0,2000}?\n {2}\}/);
-    expect(m).not.toBeNull();
-    expect(m![0]).toMatch(/status:\s*["']published["']/);
+  it('学生侧没有创建成果入口：无 POST 根路由、service 无 createByStudent', () => {
+    // 不能出现「发布 / 创建」这条 POST（原 @Post() create）
+    expect(ctrl).not.toMatch(/@Post\(\)\s*\n\s*create\s*\(/);
+    expect(ctrl).not.toMatch(/createByStudent/);
+    expect(service).not.toMatch(/async createByStudent\(/);
   });
 
-  it('可见性强制校内，学生无法自行外网公开', () => {
-    const m = service.match(/async createByStudent\([\s\S]{0,2000}?\n {2}\}/);
-    expect(m![0]).toMatch(/visibility:\s*["']school_only["']/);
+  it('查看 / 申请公开 / 撤回 / 详情仍然保留', () => {
+    expect(ctrl).toMatch(/@Get\(\)\s*\n\s*mine\s*\(/);
+    expect(ctrl).toMatch(/@Post\(\s*["']:id\/request-public["']\s*\)/);
+    expect(ctrl).toMatch(/@Delete\(\s*["']:id\/request-public["']\s*\)/);
+    expect(ctrl).toMatch(/@Get\(\s*["']:id["']\s*\)/);
   });
 
-  it('授权状态不信任客户端，固定未核验', () => {
-    const m = service.match(/async createByStudent\([\s\S]{0,2000}?\n {2}\}/);
-    expect(m![0]).toMatch(/consentStatus:\s*["']unverified["']/);
-    // 不能出现把 dto.consent_status 直接写库的写法
-    expect(m![0]).not.toMatch(/consentStatus:\s*dto\.consent_status/);
-  });
-
-  it('成果记录归属人，便于区分「我发布的」', () => {
-    expect(schema).toMatch(/authorId\s+String\?\s+@map\("author_id"\)\s+@db\.Uuid/);
-    expect(migration).toMatch(/ADD COLUMN IF NOT EXISTS author_id/);
-    const m = service.match(/async createByStudent\([\s\S]{0,2000}?\n {2}\}/);
-    expect(m![0]).toMatch(/authorId:\s*actor\.id/);
-  });
-
-  it('学生侧不提供直删接口，删除仍走审核流', () => {
-    // 学生控制器里不能出现 Delete 装饰器
-    expect(ctrl).not.toMatch(/@Delete\(/);
-    // 管理员的删除接口仍然只在 admin 侧
-    const adminCtrl = readFileSync(
-      join(API_ROOT, 'src', 'modules', 'showcases', 'showcases.controller.ts'),
-      'utf8',
-    );
+  it('学生侧不能直删成果本体，删除仍走审核流', () => {
+    expect(ctrl).not.toMatch(/@Delete\(\s*["']:id["']\s*\)/);
     expect(adminCtrl).toMatch(/@Delete\(":id"\)\s*\n\s*@Roles\("admin"\)/);
+  });
+
+  it('教师 / 管理员后台仍保留创建成果能力', () => {
+    expect(adminCtrl).toMatch(/@Post\(\)\s*\n\s*@Roles\("admin",\s*"teacher"\)/);
   });
 });

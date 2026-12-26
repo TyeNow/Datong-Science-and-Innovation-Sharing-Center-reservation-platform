@@ -37,6 +37,9 @@ export const Errors = {
     new AppError(42902, message, 429),
   wxNotConfigured: (message = "小程序登录尚未在服务端启用") =>
     new AppError(50301, message, 503),
+  /** 维护模式：不是故障，是预期内的暂不可用，语义上要与 500 区分开 */
+  serviceUnavailable: (message = "系统正在维护，请稍后再试。") =>
+    new AppError(50302, message, 503),
   wxCodeInvalid: (message = "微信登录凭证无效，请重新进入小程序") =>
     new AppError(40102, message, 401),
   internal: (message = "服务器内部错误") => new AppError(50000, message, 500),

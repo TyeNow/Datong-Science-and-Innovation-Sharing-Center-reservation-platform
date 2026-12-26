@@ -1,5 +1,6 @@
 import { Tag } from 'antd';
 import { RiseOutlined, SafetyCertificateOutlined } from '../../icons';
+import { RichTextView } from '../../components/RichTextView';
 import type { V2Report } from '../../types/v2';
 import { LEVEL_TEXT, ROLE_TEXT, V2Notice, V2Radar } from './V2Kit';
 
@@ -134,6 +135,24 @@ export function ReportView(props: { report: V2Report; shared?: boolean }) {
           );
         })}
       </div>
+      {r.sections && r.sections.length > 0 ? (
+        <div className="v2-report-sections">
+          {r.sections.map((sec) => (
+            <div className="v2-card v2-section-card" key={sec.section_key}>
+              <h3 className="v2-section-title">{sec.title}</h3>
+              {sec.is_html ? (
+                <RichTextView html={sec.body} />
+              ) : (
+                <p className="v2-section-body">{sec.body}</p>
+              )}
+              {sec.author_name ? (
+                <p className="v2-report-hint">撰写：{sec.author_name}</p>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
+
       <p className="v2-report-foot">
         生成时间 {new Date(r.generated_at).toLocaleString('zh-CN')} · 成都市第二十中学校 高中教育技术保障中心
       </p>

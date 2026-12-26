@@ -20,6 +20,14 @@ export function MailSettingsPage() {
   const [step, setStep] = useState<'idle' | 'code-sent'>('idle');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  // 重发倒计时（秒）。后端限制 20 秒一次，前端同步显示，避免用户狂点。
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = window.setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => window.clearTimeout(t);
+  }, [cooldown]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -47,8 +55,11 @@ export function MailSettingsPage() {
     setBusy(true);
     try {
       const r = await mailApi.sendCode(email.trim());
-      if (r.sent) {
+      // r 由 apiFetch 解包后直接返回，正常应为 { ok, sent, expiresInSec }。
+      // 这里做一次兜底，避免后端临时改结构又让页面白屏。
+      if (r?.sent) {
         setStep('code-sent');
+        setCooldown(20);
         message.success('验证码已发送，请查收邮件');
       } else {
         message.warning('验证码未发送成功，请稍后再试');
@@ -163,8 +174,16 @@ export function MailSettingsPage() {
                 style={{ maxWidth: 420 }}
               />
             </div>
-            <Button onClick={() => void sendCode()} loading={busy} disabled={channelOff}>
-              {step === 'code-sent' ? '重新发送验证码' : '发送验证码'}
+            <Button
+              onClick={() => void sendCode()}
+              loading={busy}
+              disabled={channelOff || cooldown > 0}
+            >
+              {cooldown > 0
+                ? `${cooldown} 秒后重发`
+                : step === 'code-sent'
+                  ? '重新发送验证码'
+                  : '发送验证码'}
             </Button>
           </div>
 
@@ -190,7 +209,7 @@ export function MailSettingsPage() {
 
           <Typography.Paragraph type="secondary" className="meta" style={{ marginBottom: 0 }}>
             绑定需要先收一封验证码邮件，确认这个邮箱确实归你所有。
-            验证码 10 分钟内有效，同一账号 10 分钟内只能获取一次。
+            验证码 10 分钟内有效，重发间隔 20 秒。
           </Typography.Paragraph>
         </div>
       </Card>

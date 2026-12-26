@@ -755,9 +755,7 @@
   color: rgba(170, 190, 210, 0.45);
   animation: pub-marquee-scroll 46s linear infinite;
 }
-.pub-footer-marquee:hover .pub-footer-marquee-track {
-  animation-play-state: paused;
-}
+/* V2.7.11：hover 不再暂停滚动标语，鼠标停留时也匀速循环。 */
 
 .pub.is-motion-ready.is-reveal-ready .pub-footer .pub-footer-col,
 .pub.is-motion-ready.is-reveal-ready .pub-footer .pub-footer-bottom {
@@ -918,13 +916,14 @@
 .pub.is-light .pub-steps li,
 .pub.is-light .pub-stats > div,
 .pub.is-light .pub-empty {
-  background: #ffffff;
+  /* V2.6.2：亮色分支原本铺纯白卡，与记录纸暖白底割裂；统一到纸面 */
+  background: var(--rp-surface);
   border-color: var(--pub-line);
   color: var(--fg);
   box-shadow: 0 1px 2px rgba(20, 32, 44, 0.04), 0 8px 22px rgba(20, 32, 44, 0.04);
 }
 .pub.is-light .pub-card:hover {
-  background: #ffffff;
+  background: var(--rp-surface);
   border-color: var(--pub-line-strong);
   box-shadow: 0 2px 6px rgba(20, 32, 44, 0.06), 0 14px 34px rgba(20, 32, 44, 0.07);
 }
@@ -932,17 +931,17 @@
   border-block: 1px solid var(--pub-line);
 }
 .pub.is-light .pub-floor-nav-item {
-  background: #ffffff;
+  background: var(--rp-surface);
   border-color: var(--pub-line);
 }
 .pub.is-light .pub-floor-nav-item.is-active {
-  background: #ffffff;
+  background: var(--rp-surface);
   border-color: var(--pub-line-strong);
   box-shadow: 0 8px 22px rgba(20, 32, 44, 0.06);
 }
 .pub.is-light .pub-floor-nav-item.is-active .pub-floor-count {
-  color: #ffffff;
-  background: var(--ink-accent);
+  color: var(--rp-bg);
+  background: var(--rp-ink);
 }
 .pub.is-light .pub-section-head h2,
 .pub.is-light .pub-card h3,
@@ -973,18 +972,19 @@
   color: #6b5423;
 }
 
-/* 页脚：浅色下用深墨底做收尾，和跑马灯带呼应 */
+/* 页脚：V2.6.2 起亮暗共用同一张纸 —— 亮色下再压一块深墨底，
+   等于把「暗房」漏进亮色版，色调统一就无从谈起。 */
 .pub.is-light .pub-footer {
-  background: #131a22;
-  color: #e6e9ee;
+  background: var(--rp-surface);
+  color: var(--rp-ink);
 }
 .pub.is-light .pub-footer-title,
 .pub.is-light .pub-footer-col h4 {
-  color: #e6e9ee;
+  color: var(--rp-ink);
 }
 .pub.is-light .pub-footer-col p,
 .pub.is-light .pub-footer-bottom {
-  color: #93a1b0;
+  color: var(--rp-muted);
 }
 .pub.is-light .pub-footer-big {
   -webkit-text-stroke: 1px rgba(214, 226, 236, 0.34);
@@ -1039,7 +1039,7 @@
 }
 .pub.is-light .pub-intro p,
 .pub.is-light .pub-intro-line {
-  color: #3d4a58;
+  color: var(--rp-muted);
 }
 .pub.is-light .pub-intro .pub-intro-line {
   color: var(--ink-accent) !important;

@@ -202,12 +202,15 @@ describe('V2.4.30 · 占用平面图与班级画像拆出成长工作台', () =>
     expect(appSrc).toContain('path="lab-floor-plan"');
     expect(appSrc).toContain('path="class-portrait"');
     expect(appSrc.match(/path="lab-floor-plan"/g)).toHaveLength(3);
-    expect(appSrc.match(/path="class-portrait"/g)).toHaveLength(2);
+    // V2.6.5：学生端也开放了班级画像（只看自己班，逐人明细隐藏）
+    expect(appSrc.match(/path="class-portrait"/g)).toHaveLength(3);
   });
 
-  it('学生端没有班级画像路由', () => {
+  it('学生端的班级画像走学生视角', () => {
     const studentBlock = appSrc.slice(appSrc.indexOf('path="/student"'));
-    expect(studentBlock).not.toContain('path="class-portrait"');
+    expect(studentBlock).toContain('path="class-portrait"');
+    // 必须显式传 mode="student"，否则会渲染成教师视角
+    expect(studentBlock).toContain('<ClassPortraitPage mode="student" />');
   });
 
   it('三套侧边栏菜单都有对应入口', () => {
@@ -216,6 +219,7 @@ describe('V2.4.30 · 占用平面图与班级画像拆出成长工作台', () =>
     expect(shellSrc).toContain("'/teacher/lab-floor-plan'");
     expect(shellSrc).toContain("'/teacher/class-portrait'");
     expect(shellSrc).toContain("'/student/lab-floor-plan'");
+    expect(shellSrc).toContain("'/student/class-portrait'");
   });
 });
 

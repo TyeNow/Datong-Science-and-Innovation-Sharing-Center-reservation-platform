@@ -124,7 +124,8 @@ describe('V2.4.32 · 假期变更后顺延在途申请', () => {
     ]);
     setHolidays([{ date: new Date('2026-11-16T00:00:00Z'), name: '校庆' }]);
     const svc = new HolidaysService(prisma as never);
-    const r = await svc.resyncPendingDue();
+    // 钉住「现在」：否则用例会随日历漂移（截止日 11-18 一过就假失败）
+    const r = await svc.resyncPendingDue(new Date('2026-11-15T00:00:00Z'));
     expect(r.scanned).toBe(2);
     expect(r.updated).toBe(2);
     expect(r.restored).toBe(1);
@@ -166,7 +167,8 @@ describe('V2.4.32 · SLA 功能接线契约', () => {
   });
 
   it('增 / 改 / 删 / 批量录入后都会自动顺延在途申请', () => {
-    const calls = holidaysSvc.match(/resyncPendingDue\(\)/g) ?? [];
+    // now 参数可注入（测试要钉住时刻），所以匹配时不带参数
+    const calls = holidaysSvc.match(/resyncPendingDue\(/g) ?? [];
     // 定义处 1 次 + create / patch / remove / bulkCreate 各 1 次
     expect(calls.length).toBeGreaterThanOrEqual(5);
   });

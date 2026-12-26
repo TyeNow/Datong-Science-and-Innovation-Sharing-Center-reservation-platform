@@ -21,6 +21,34 @@ export function normalizeIdPrincipal(raw: string): string | null {
   return validBirthDate(value) && checksumOk(value) ? value : null;
 }
 
+/**
+ * 身份证号的失败原因细分。
+ * 此前所有失败都归成 null，接口只能回一句「不是 18 位身份证号码」——
+ * 但长度对、只是校验位错的人拿到的提示是误导性的。
+ * 返回中文原因，给接口直接用。
+ */
+export type IdPrincipalIssue = "format" | "birthdate" | "checksum";
+
+export function describeIdPrincipalIssue(raw: string): IdPrincipalIssue | null {
+  const value = raw.trim().toUpperCase();
+  if (!/^\d{17}[\dX]$/.test(value)) return "format";
+  if (!validBirthDate(value)) return "birthdate";
+  if (!checksumOk(value)) return "checksum";
+  return null;
+}
+
+const ISSUE_TEXT: Record<IdPrincipalIssue, string> = {
+  format: "账号应为 18 位身份证号码",
+  birthdate: "身份证号里的出生日期不合法，请核对",
+  checksum: "身份证号校验位不对，请核对末位",
+};
+
+/** 失败原因 → 给用户看的话。 */
+export function idPrincipalIssueText(raw: string): string {
+  const issue = describeIdPrincipalIssue(raw);
+  return issue ? ISSUE_TEXT[issue] : "";
+}
+
 /** 仅用于兼容历史 G 账号的登录与状态查询，新注册不会再产生这种账号。 */
 export function normalizeGPrincipal(raw: string): string | null {
   const value = raw.trim().toUpperCase();

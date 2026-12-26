@@ -135,8 +135,9 @@ export class ReconcileService implements OnModuleInit {
       // 假期表可能被管理员随时改动，也可能有人直接改库。每轮扫描先按当前假期
       // 重算在途申请的截止日并撤销误报的逾期，再判超时，避免假期里被误标逾期。
       await this.holidays.resyncPendingDue();
+      // 软删除的申请仍可能是 pending + 逾期，但不能被对账标记逾期、更不能给管理员发幽灵通知。
       const due = await this.prisma.experimentRequest.findMany({
-        where: { status: "pending", slaOverdue: false, dueAt: { lt: new Date() } },
+        where: { status: "pending", slaOverdue: false, dueAt: { lt: new Date() }, deletedAt: null },
       });
       for (const row of due) {
         await this.prisma.experimentRequest.update({
@@ -161,22 +162,23 @@ export class ReconcileService implements OnModuleInit {
       return due.length;
     }
     if (jobName === "reservation_expire") {
+      // 已软删的预约不参与状态流转（回收站里应保留删除时的原状态）。
       const r = await this.prisma.reservation.updateMany({
-        where: { status: "pending", startsAt: { lt: new Date() } },
+        where: { status: "pending", startsAt: { lt: new Date() }, deletedAt: null },
         data: { status: "expired" },
       });
       return r.count;
     }
     if (jobName === "occupancy_complete") {
       const r = await this.prisma.reservation.updateMany({
-        where: { status: "approved", endsAt: { lte: new Date() } },
+        where: { status: "approved", endsAt: { lte: new Date() }, deletedAt: null },
         data: { status: "completed" },
       });
       return r.count;
     }
     if (jobName === "course_close") {
       const r = await this.prisma.course.updateMany({
-        where: { status: "published", signupCloseAt: { lte: new Date() } },
+        where: { status: "published", signupCloseAt: { lte: new Date() }, deletedAt: null },
         data: { status: "signup_closed" },
       });
       return r.count;
@@ -185,6 +187,7 @@ export class ReconcileService implements OnModuleInit {
       where: {
         status: { in: ["published", "signup_closed"] },
         endsAt: { lte: new Date() },
+        deletedAt: null,
       },
     });
     for (const c of closing) {

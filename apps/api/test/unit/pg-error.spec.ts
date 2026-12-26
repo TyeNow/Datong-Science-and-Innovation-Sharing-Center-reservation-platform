@@ -139,3 +139,28 @@ describe('Prisma 包裹码不能被当成 SQLSTATE（回归守卫）', () => {
     }
   });
 });
+
+describe("P2025（记录不存在）映射为 404（走查回归）", () => {
+  /**
+   * 背景（走查发现的 500）：
+   * `POST /v2/rubrics/:id/publish` 传一个不存在的量规 id 时，
+   * prisma.v2Rubric.update() 抛 PrismaClientKnownRequestError P2025
+   * （"An operation failed because it depends on one or more records that
+   * were required but not found"）。
+   *
+   * P2025 是 Prisma 的包裹码，没有 SQLSTATE，所以旧的 mapPgError 取不到任何码，
+   * 一路掉到兜底 → 500「服务器内部错误」。
+   * 但调用方只是传了一个不存在的 id，这是 404 的语义。
+   */
+  it("P2025 应映射为 404 而不是 500", () => {
+    const err = mapPgError({
+      code: "P2025",
+      message:
+        "An operation failed because it depends on one or more records that were required but not found.",
+      meta: { modelName: "V2Rubric" },
+    });
+    expect(err).not.toBeNull();
+    expect(err!.httpStatus).toBe(404);
+    expect(err!.code).toBe(40401);
+  });
+});

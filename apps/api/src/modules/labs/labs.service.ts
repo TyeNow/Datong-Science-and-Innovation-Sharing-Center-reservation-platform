@@ -4,6 +4,7 @@ import { Errors } from "../../common/errors/app-error";
 import { mapPgError } from "../../common/errors/pg-error";
 import { AuthUser } from "../../common/guards/auth.types";
 import { pageResult, parsePage } from "../../common/utils/pagination";
+import { pickEnum } from "../../common/utils/validate";
 import { isBookable } from "./bookable";
 import { hazardLabels } from "./hazard-presets";
 import { LabPatchDto, LabRequestDto } from "./dto/lab.dto";
@@ -76,10 +77,19 @@ export class LabsService {
       // 教师/学生只看开放的房间；不再叠加核验条件。
       where.openStatus = "open";
     } else {
-      if (query.open_status) where.openStatus = query.open_status as never;
-      if (query.verification_status) {
-        where.verificationStatus = query.verification_status as never;
-      }
+      // 枚举白名单：非法值报 400，而不是让 Prisma 抛 ValidationError 被全局过滤器当成 500
+      const openStatus = pickEnum(
+        query.open_status,
+        ["open", "closed", "maintenance"] as const,
+        "开放状态筛选",
+      );
+      const verificationStatus = pickEnum(
+        query.verification_status,
+        ["verified", "pending_verification"] as const,
+        "核验状态筛选",
+      );
+      if (openStatus) where.openStatus = openStatus;
+      if (verificationStatus) where.verificationStatus = verificationStatus;
     }
     if (query.keyword) {
       where.OR = [

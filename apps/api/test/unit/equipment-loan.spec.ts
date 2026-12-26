@@ -50,7 +50,7 @@ describe('器材领用归还闭环', () => {
 
   it('归还只有完好 / 损坏 / 缺失三种，损坏与缺失累计进台账', () => {
     expect(service).toMatch(/const LOAN_CONDITIONS = \['intact', 'damaged', 'missing'\]/);
-    const m = service.match(/async returnLoan\([\s\S]{0,3000}?\n {2}\}/);
+    const m = service.match(/async returnLoan\([\s\S]{0,6000}?\n {2}\}/);
     expect(m).not.toBeNull();
     // 损坏累计
     expect(m![0]).toMatch(/damagedCount: \{ increment: damaged \}/);
@@ -61,7 +61,7 @@ describe('器材领用归还闭环', () => {
   });
 
   it('学生只能归还自己借的器材', () => {
-    const m = service.match(/async returnLoan\([\s\S]{0,3000}?\n {2}\}/);
+    const m = service.match(/async returnLoan\([\s\S]{0,6000}?\n {2}\}/);
     expect(m![0]).toMatch(/actor\.role === 'student' && loan\.borrowerId !== actor\.id/);
     expect(m![0]).toMatch(/只能归还自己借用的器材/);
   });

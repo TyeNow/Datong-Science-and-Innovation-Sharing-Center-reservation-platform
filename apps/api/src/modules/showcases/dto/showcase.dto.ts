@@ -1,4 +1,4 @@
-import { IsArray, IsBoolean, IsIn, IsOptional, IsString, MaxLength } from "class-validator";
+import { IsArray, IsBoolean, IsIn, IsOptional, IsString, IsUUID, MaxLength } from "class-validator";
 
 /** 博客图文块。后端会做白名单清洗，只保留下列字段，避免把任意 JSON 透传到前端。 */
 export type ShowcaseBlock = {
@@ -14,6 +14,17 @@ export class CreateShowcaseDto {
   @IsString()
   @MaxLength(120)
   title!: string;
+
+  /**
+   * 成果归属到哪个学生。
+   *
+   * 管理员 / 教师代替学生记录成果时必须写 —— 学生成果的归属人是
+   * 「谁做的」，不是「谁录的」，否则成果墙与本班筛选都指不到人。
+   * 不写就是平台级成果（首页那一批），不归属于任何学生。
+   */
+  @IsOptional()
+  @IsUUID()
+  author_id?: string;
 
   @IsOptional()
   @IsString()

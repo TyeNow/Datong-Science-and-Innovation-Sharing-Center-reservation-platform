@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { AuthUser } from "../../common/guards/auth.types";
 import { PrismaService } from "../../common/prisma/prisma.service";
+import { UpsertFeatureFlagDto } from "./dto/upsert-feature-flag.dto";
 
 @Injectable()
 export class FeatureFlagsService {
@@ -18,7 +19,7 @@ export class FeatureFlagsService {
     });
   }
 
-  async upsert(body: { key: string; enabled: boolean; rollouts?: unknown }) {
+  async upsert(body: UpsertFeatureFlagDto) {
     return this.prisma.featureFlag.upsert({
       where: { key: body.key },
       update: { enabled: body.enabled, rollouts: (body.rollouts || {}) as never },

@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import { Prisma } from "../../generated/prisma";
 import { Errors } from "../../common/errors/app-error";
 import { mapPgError } from "../../common/errors/pg-error";
@@ -16,6 +16,7 @@ import { PeriodsService } from "../periods/periods.service";
 import { GrowthPipelineService } from "../v2/growth-pipeline.service";
 import { MailNotifier } from "../mail/mail-notifier";
 import { AuditService } from "../audit-logs/audit.service";
+import { ReservationWaitlistService } from "./reservation-waitlist.service";
 import {
   AdminCancelDto,
   BatchReviewDto,
@@ -115,7 +116,21 @@ export class ReservationsService {
     private readonly audit: AuditService,
     private readonly growth: GrowthPipelineService,
     private readonly mailer: MailNotifier,
+    @Optional() private readonly waitlist?: ReservationWaitlistService,
   ) {}
+
+  /** 占用态 → 非占用态时释放了时段，触发该实验室该日期的候补 FIFO 转正（旁路，失败不影响主流程）。 */
+  private maybePromoteWaitlist(
+    fromStatus: string,
+    toStatus: string,
+    labId: string,
+    date: Date,
+  ): void {
+    if (!this.waitlist) return;
+    const OCCUPYING = new Set(["pending", "approved"]);
+    if (!OCCUPYING.has(fromStatus) || OCCUPYING.has(toStatus)) return;
+    void this.waitlist.promoteAvailable(labId, date).catch(() => undefined);
+  }
 
   // ---------------------------------------------------------------- 列表 / 筛选
 
@@ -204,7 +219,18 @@ export class ReservationsService {
     const labId = optionalUuid(query.lab_id, "实验室");
     if (labId) where.labId = labId;
     const userId = optionalUuid(query.user_id, "申请人");
-    if (userId) where.userId = userId;
+    if (userId) {
+      // V2.7.13 · user_id 是管理员筛选申请人的参数。此前这里无条件覆盖
+      // role 分支写入的 where.userId，教师 / 学生传任意他人 UUID 即可越权
+      // 读取他人预约（列表与 CSV 导出都走这套 where）。
+      // 非管理员：传他人 id 一律 403；传自己的 id 直接忽略——角色范围已经
+      // 锁定本人（学生还带 open_course 的 OR），再覆盖反而会破坏这套范围。
+      if (actor.role !== "admin") {
+        if (userId !== actor.id) throw Errors.forbidden("只能查看自己名下的预约");
+      } else {
+        where.userId = userId;
+      }
+    }
     const from = safeDate(query.date_from);
     const to = safeDate(query.date_to);
     if (from || to) {
@@ -669,6 +695,7 @@ export class ReservationsService {
       if (mapped?.code === 40909) throw Errors.occupancy("该时段已被其他预约占用，无法完成操作");
       throw mapped || err;
     }
+    this.maybePromoteWaitlist(row.status, opts.next, row.labId, row.date);
     return { row, updated, body: occupancyResponse(updated) };
   }
 
@@ -822,6 +849,10 @@ export class ReservationsService {
       next: "pending",
       conflictMessage: "该状态无需恢复待审",
       data: { rejectReason: null },
+      // V2.7.13 · 列表优先读 meta.reject_reason_code，只清主表 rejectReason 会让
+      // 恢复后的 pending 仍显示旧驳回理由。这里把驳回痕迹一并清空。
+      meta: Prisma.sql`reject_reason_code = ${null}, reject_reason_detail = ${null},
+                       reviewed_by = ${null}, reviewed_at = ${null}, review_note = ${null}`,
       event: "reopen",
       note: "管理员恢复为待审",
     });
@@ -832,14 +863,19 @@ export class ReservationsService {
     if (actor.role === "student") throw Errors.forbidden();
     const row = await this.loadForAction(id);
     if (actor.role === "teacher" && row.userId !== actor.id) throw Errors.forbidden();
+    // admin_note 是管理员内部备注（不向归属账号展示，只进审核时间线）。
+    // 教师即使对每个细节改了 remark，也不该能写这个字段 —— 旧代码只校验
+    // 「是不是自己的预约」，然后无条件把 dto.admin_note 写进去，等于给
+    // 教师开了一个往管理员专用字段塞内容的口子。这里按角色收敛。
+    const adminNote = actor.role === "admin" ? dto.admin_note : undefined;
     const { body } = await this.transition(actor, id, {
       allowed: [row.status],
       next: row.status,
       conflictMessage: "该状态不能修改备注",
       data: dto.remark !== undefined ? { remark: dto.remark } : {},
-      meta: dto.admin_note !== undefined ? Prisma.sql`admin_note = ${dto.admin_note}` : null,
+      meta: adminNote !== undefined ? Prisma.sql`admin_note = ${adminNote}` : null,
       event: "remark",
-      note: "更新事由 / 内部备注",
+      note: adminNote !== undefined ? "更新事由 / 内部备注" : "更新事由",
     });
     return body;
   }
@@ -958,6 +994,8 @@ export class ReservationsService {
         tx,
       );
     });
+    // 软删释放时段，同样触发候补递补
+    this.maybePromoteWaitlist(row.status, "cancelled", row.labId, row.date);
     return { ok: true };
   }
 }

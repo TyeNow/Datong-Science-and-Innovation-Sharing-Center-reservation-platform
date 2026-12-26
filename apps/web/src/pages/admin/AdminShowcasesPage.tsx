@@ -1,5 +1,5 @@
-import { Button, Form, Input, Modal, Select, Switch, Table, message } from 'antd';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Button, Form, Input, Modal, Select, Switch, Table, Tag, message } from 'antd';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { BatchBar } from '../../components/BatchBar';
 import { EmptyState } from '../../components/EmptyState';
 
@@ -9,6 +9,14 @@ const RichTextEditor = lazy(() =>
 );
 import { SHOWCASE_GALLERIES } from '../../data/gallery';
 import { consentLabel } from '../../lib/status';
+import {
+  DEFAULT_APPROVED_VISIBILITY,
+  canReviewPublic,
+  publicRequestColor,
+  publicRequestLabel,
+  visibilityOptionsFor,
+} from '../../lib/showcase-public';
+import { useStudentOptions } from '../../hooks/useStudentOptions';
 import { showcasesApi, statsApi } from '../../services/resources';
 import type { ActivityCounts, Showcase } from '../../types/api';
 
@@ -49,21 +57,61 @@ export function AdminShowcasesPage() {
   const [editing, setEditing] = useState<Showcase | null>(null);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
+  // V2.6.4：学生成果的公开申请筛选与审核
+  const [requestFilter, setRequestFilter] = useState<string | undefined>(undefined);
+  const [keyword, setKeyword] = useState('');
+  const [appliedKeyword, setAppliedKeyword] = useState('');
+  const [reviewing, setReviewing] = useState<{ row: Showcase; action: 'approve' | 'reject' } | null>(null);
+  const [reviewNote, setReviewNote] = useState('');
+  const [reviewVisibility, setReviewVisibility] = useState(DEFAULT_APPROVED_VISIBILITY);
+  const [busy, setBusy] = useState(false);
 
-  async function load() {
+  const load = useCallback(async () => {
     try {
-      const [s, c] = await Promise.all([showcasesApi.listAll({ page: 1, limit: 50 }), statsApi.counts().catch(() => null)]);
+      const [s, c] = await Promise.all([
+        showcasesApi.listAll({
+          page: 1,
+          limit: 50,
+          public_request: requestFilter,
+          keyword: appliedKeyword || undefined,
+        }),
+        statsApi.counts().catch(() => null),
+      ]);
       setItems(s.items);
       setCounts(c);
       setError('');
     } catch {
       setError('成果列表失败');
     }
-  }
+  }, [requestFilter, appliedKeyword]);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
+
+  async function submitReview() {
+    if (!reviewing) return;
+    if (reviewing.action === 'reject' && !reviewNote.trim()) {
+      message.error('驳回必须填写原因，原因会直接展示给学生');
+      return;
+    }
+    setBusy(true);
+    try {
+      await showcasesApi.reviewPublic(reviewing.row.id, {
+        action: reviewing.action,
+        note: reviewNote.trim() || undefined,
+        ...(reviewing.action === 'approve' ? { visibility: reviewVisibility } : {}),
+      });
+      message.success(reviewing.action === 'approve' ? '已通过公开申请' : '已驳回，原因会展示给学生');
+      setReviewing(null);
+      setReviewNote('');
+      await load();
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '审核失败');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function removeOne(r: Showcase) {
     Modal.confirm({
@@ -84,6 +132,30 @@ export function AdminShowcasesPage() {
       <h1 className="page-title">成果管理</h1>
       <p className="meta">成果以博客形式发布：所见即所得富文本里写文字、插照片、排标题，保存后立即生效，无需重新发布。</p>
       {counts ? <p className="meta">开展次数（系统去重）{counts.corrected_count}，禁止按占用行数累加。</p> : null}
+      <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+        <Select
+          allowClear
+          placeholder="公开申请状态"
+          style={{ width: 150 }}
+          value={requestFilter}
+          onChange={setRequestFilter}
+          options={[
+            { value: 'pending', label: '待审核' },
+            { value: 'approved', label: '已通过' },
+            { value: 'rejected', label: '已驳回' },
+            { value: 'none', label: '未申请' },
+          ]}
+        />
+        <Input
+          placeholder="搜索标题 / 摘要"
+          style={{ width: 200 }}
+          value={keyword}
+          allowClear
+          onChange={(e) => setKeyword(e.target.value)}
+          onPressEnter={() => setAppliedKeyword(keyword.trim())}
+        />
+        <Button onClick={() => setAppliedKeyword(keyword.trim())}>筛选</Button>
+      </div>
       <Button type="primary" className="touch" onClick={() => setOpen(true)}>
         新建成果
       </Button>
@@ -127,6 +199,42 @@ export function AdminShowcasesPage() {
             { title: '授权', render: (_, r) => consentLabel(r.consent_status) },
             { title: '状态', dataIndex: 'status', render: (v: string) => STATUS_TEXT[v] ?? v },
             {
+              // V2.6.4：学生成果的公开申请状态（管理员创建的成果恒为「未申请」）
+              title: '公开申请',
+              render: (_, r) => (
+                <span className="row" style={{ gap: 6 }}>
+                  <Tag color={publicRequestColor(r.public_request)}>
+                    {publicRequestLabel(r.public_request)}
+                  </Tag>
+                  {r.author_name ? <span className="meta">{r.author_name}</span> : null}
+                  {canReviewPublic(r.public_request) ? (
+                    <>
+                      <Button
+                        size="small"
+                        onClick={() => {
+                          setReviewing({ row: r, action: 'approve' });
+                          setReviewNote('');
+                          setReviewVisibility(DEFAULT_APPROVED_VISIBILITY);
+                        }}
+                      >
+                        通过
+                      </Button>
+                      <Button
+                        size="small"
+                        danger
+                        onClick={() => {
+                          setReviewing({ row: r, action: 'reject' });
+                          setReviewNote('');
+                        }}
+                      >
+                        驳回
+                      </Button>
+                    </>
+                  ) : null}
+                </span>
+              ),
+            },
+            {
               title: '操作',
               render: (_, r) => (
                 <div className="row">
@@ -161,6 +269,50 @@ export function AdminShowcasesPage() {
       )}
       <CreateModal open={open} onClose={() => setOpen(false)} onOk={() => void load()} />
       <EditModal item={editing} onClose={() => setEditing(null)} onOk={() => void load()} />
+      {/* V2.6.4 · 学生成果的公开申请审核 */}
+      <Modal
+        title={reviewing?.action === 'approve' ? '通过公开申请' : '驳回公开申请'}
+        open={reviewing !== null}
+        onCancel={() => setReviewing(null)}
+        onOk={() => void submitReview()}
+        okText={reviewing?.action === 'approve' ? '通过' : '驳回'}
+        okButtonProps={{ danger: reviewing?.action === 'reject' }}
+        confirmLoading={busy}
+        destroyOnClose
+      >
+        <p className="meta">
+          {reviewing?.row.title}
+          {reviewing?.row.author_name ? ` · ${reviewing.row.author_name}` : ''}
+        </p>
+        {reviewing?.action === 'approve' ? (
+          <div style={{ marginBottom: 12 }}>
+            <div className="meta" style={{ marginBottom: 4 }}>
+              通过后的可见范围
+            </div>
+            <Select
+              style={{ width: '100%' }}
+              value={reviewVisibility}
+              onChange={setReviewVisibility}
+              options={visibilityOptionsFor(
+                reviewing?.row.contains_minors,
+                reviewing?.row.consent_status,
+              )}
+            />
+          </div>
+        ) : null}
+        <Input.TextArea
+          rows={3}
+          maxLength={500}
+          showCount
+          placeholder={
+            reviewing?.action === 'reject'
+              ? '驳回原因（必填，会直接展示给学生）'
+              : '审核留言（选填）'
+          }
+          value={reviewNote}
+          onChange={(e) => setReviewNote(e.target.value)}
+        />
+      </Modal>
     </div>
   );
 }
@@ -168,6 +320,9 @@ export function AdminShowcasesPage() {
 function CreateModal(props: { open: boolean; onClose: () => void; onOk: () => void }) {
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
+  const [scope, setScope] = useState<'platform' | 'student'>('platform');
+  // 归属学生时用到的候选名单；不选学生就不拉
+  const students = useStudentOptions(props.open && scope === 'student');
   return (
     <Modal
       title="新建成果"
@@ -184,18 +339,30 @@ function CreateModal(props: { open: boolean; onClose: () => void; onOk: () => vo
         }
         setSaving(true);
         try {
-          // 新建默认落在「待发布」，这里顺手发布，避免建完在列表里看不见、也没法点发布。
-          const created = await showcasesApi.create(v);
+          // 归属学生的成果不能顺手发布：它得先落在学生的「我的成果」里，
+          // 公开与否由学生申请、管理员定档。平台级成果才是建完即发布。
+          const created = await showcasesApi.create({
+            ...v,
+            ...(scope === 'student'
+              ? { author_id: v.author_id, visibility: 'school_only' }
+              : {}),
+          });
           let published = true;
-          try {
-            await showcasesApi.publish(created.id);
-          } catch (e) {
-            published = false;
-            message.warning(
-              `已创建但暂未发布：${e instanceof Error ? e.message : '授权未核验'}。请在列表中补齐授权后再点「发布」。`,
-            );
+          if (scope === 'platform') {
+            try {
+              await showcasesApi.publish(created.id);
+            } catch (e) {
+              published = false;
+              message.warning(
+                `已创建但暂未发布：${e instanceof Error ? e.message : '授权未核验'}。请在列表中补齐授权后再点「发布」。`,
+              );
+            }
           }
-          if (published) message.success('已创建并发布，点「编辑图文」即可用富文本写正文、插入现场照片');
+          if (scope === 'student') {
+            message.success('成果已记到该学生名下，会出现在他的「我的成果」里');
+          } else if (published) {
+            message.success('已创建并发布，点「编辑图文」即可用富文本写正文、插入现场照片');
+          }
           form.resetFields();
           props.onOk();
           props.onClose();
@@ -207,6 +374,37 @@ function CreateModal(props: { open: boolean; onClose: () => void; onOk: () => vo
       }}
     >
       <Form form={form} layout="vertical" initialValues={{ visibility: 'internet_public', contains_minors: true, consent_status: 'verified' }}>
+        <Form.Item label="归属">
+          <Select
+            value={scope}
+            onChange={setScope}
+            options={[
+              { value: 'platform', label: '平台成果（首页成果墙，不归属学生）' },
+              { value: 'student', label: '记给某个学生' },
+            ]}
+            style={{ width: '100%' }}
+          />
+        </Form.Item>
+        {scope === 'student' ? (
+          <Form.Item
+            name="author_id"
+            label="归属学生"
+            required
+            extra="成果会出现在这个学生的「我的成果」里；要不要公开到首页，由学生申请、你审核。"
+          >
+            <Select
+              showSearch
+              filterOption={false}
+              onSearch={students.search}
+              onFocus={students.ensureLoaded}
+              loading={students.loading}
+              placeholder="搜姓名或学号，打开就有候选"
+              options={students.options}
+              style={{ width: '100%' }}
+              notFoundContent={students.loading ? '正在找…' : '没找到这个学生，换个关键词试试'}
+            />
+          </Form.Item>
+        ) : null}
         <Form.Item name="title" label="标题" rules={[{ required: true, message: '请填写标题' }]}>
           <Input />
         </Form.Item>
@@ -365,7 +563,7 @@ function EditModal(props: { item: Showcase | null; onClose: () => void; onOk: ()
           </Button>
         </div>
       </div>
-      <Suspense fallback={<div className="rte" style={{ padding: 24, color: '#8493a1' }}>富文本编辑器加载中…</div>}>
+      <Suspense fallback={<div className="rte" style={{ padding: 24, color: 'var(--rp-muted)' }}>富文本编辑器加载中…</div>}>
         <RichTextEditor
           key={editorKey}
           initialHtml={bodyHtml}

@@ -29,10 +29,14 @@ describe('V2.4.39 跑马灯明暗衔接', () => {
     expect(motion).toContain('linear-gradient(180deg, var(--ink) 0%');
   });
 
-  it('整条带微倾斜制造动势，两端撑出视口藏住斜角', () => {
-    expect(motion).toContain('transform: rotate(-0.9deg)');
-    expect(motion).toContain('margin-inline: calc(50% - 53vw)');
-    expect(motion).toContain('width: 106vw');
+  it('V2.7.11：整条带水平拉直，且铺满整个视口宽度', () => {
+    expect(motion).not.toContain('transform: rotate(-0.9deg)');
+    expect(motion).not.toContain('margin-inline: calc(50% - 53vw)');
+    expect(motion).not.toContain('width: 106vw');
+    expect(motion).toMatch(/\.pub-marquee\s*{[^}]*transform: none/s);
+    // 用 100vw + 负 margin 突破 .pub-main 的 max-width，真正铺满视口
+    expect(motion).toMatch(/\.pub-marquee\s*{[^}]*width: 100vw/s);
+    expect(motion).toMatch(/\.pub-marquee\s*{[^}]*margin-inline: calc\(50% - 50vw\)/s);
   });
 
   it('浅色内容区衬极浅冷蓝，白不再是死白', () => {

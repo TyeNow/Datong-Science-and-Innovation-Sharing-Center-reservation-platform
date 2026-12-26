@@ -130,6 +130,17 @@ export function V2HubPage() {
   if (tabParam === 'classportrait' && role !== 'student') {
     return <Navigate to={`${basePath}/class-portrait`} replace />;
   }
+  // V2.6.5：成果从成长工作台移到独立成果页。
+  // 旧的 ?tab=showcase 链接不要变成 404，直接把人送到该去的成果页。
+  if (tabParam === 'showcase') {
+    const target =
+      role === 'student'
+        ? '/student/my-showcases'
+        : role === 'teacher'
+          ? '/teacher/showcases'
+          : '/admin/student-showcases';
+    return <Navigate to={target} replace />;
+  }
 
   const options = (group === 'record' ? RECORD_OPTIONS : SUPPORT_OPTIONS).filter((o) =>
     visible.includes(o.value),

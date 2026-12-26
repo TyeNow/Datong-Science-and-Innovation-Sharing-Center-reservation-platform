@@ -55,29 +55,35 @@ export class MailReminderService {
       // 避免 N+1，也避免为了一个提醒去改 User/Lab 的关系定义。
       const studentIds = [...new Set(sessions.map((s) => s.studentId))];
       const labIds = [...new Set(sessions.map((s) => s.labId).filter((v): v is string => Boolean(v)))];
+      // 已软删学生 / 实验室不再进入提醒：与全库用户查询口径一致（deletedAt: null）。
       const [students, labs] = await Promise.all([
         this.prisma.user.findMany({
-          where: { id: { in: studentIds } },
+          where: { id: { in: studentIds }, deletedAt: null },
           select: { id: true, name: true },
         }),
         labIds.length
-          ? this.prisma.lab.findMany({ where: { id: { in: labIds } }, select: { id: true, name: true } })
+          ? this.prisma.lab.findMany({ where: { id: { in: labIds }, deletedAt: null }, select: { id: true, name: true } })
           : Promise.resolve([] as { id: string; name: string }[]),
       ]);
       const studentName = new Map(students.map((u) => [u.id, u.name]));
       const labName = new Map(labs.map((l) => [l.id, l.name]));
 
+      // 一次查出本批次所有会话当天已成功投递的 resourceId，用 Set 去重，
+      // 替代原先「每个会话一次 count」的 N+1（最多 500 次往返）。
+      const delivered = await this.prisma.emailDelivery.findMany({
+        where: {
+          event: "session_reminder",
+          status: "sent",
+          sentAt: { gte: dayStart, lte: dayEnd },
+          resourceId: { in: sessions.map((s) => s.id) },
+        },
+        select: { resourceId: true },
+      });
+      const deliveredIds = new Set(delivered.map((d) => d.resourceId));
+
       for (const s of sessions) {
         // 去重：同一会话同一天已成功发过就跳过
-        const already = await this.prisma.emailDelivery.count({
-          where: {
-            event: "session_reminder",
-            resourceId: s.id,
-            status: "sent",
-            sentAt: { gte: dayStart, lte: dayEnd },
-          },
-        });
-        if (already > 0) {
+        if (deliveredIds.has(s.id)) {
           skipped += 1;
           continue;
         }

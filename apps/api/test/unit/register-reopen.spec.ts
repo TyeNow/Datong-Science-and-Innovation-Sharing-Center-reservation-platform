@@ -55,6 +55,8 @@ function makeService(existing: unknown, createError?: unknown) {
   svc.repo = repo;
   svc.prisma = { studentRoster: { findUnique: jest.fn(async () => null) } };
   svc.checkRegistrationRate = jest.fn(async () => undefined);
+  // 注册时会按班级名解析 class_id（V2.6.4），这里给一个「解析不到」的桩
+  svc.classes = { resolveClassIdByName: jest.fn(async () => null) };
   return { svc, repo };
 }
 

@@ -1,12 +1,15 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import { randomUUID } from "crypto";
 import { Prisma } from "../../generated/prisma";
+import { cleanRichTextForStore } from "../../common/utils/rich-text";
 import { Errors } from "../../common/errors/app-error";
 import { AuthUser } from "../../common/guards/auth.types";
 import { PrismaService } from "../../common/prisma/prisma.service";
 import { csvDocument } from "../../common/utils/csv";
 import { isUuid, localDay, requireUuid } from "../../common/utils/validate";
+import { ClassRegistryService } from "../classes/classes.service";
 import { currentSchoolYear } from "./v2-rubric-presets";
+import { YearArchiveGuard, assertYearWritable, assertProjectYearWritable, assertEntityYearWritable } from "./year-archive.guard";
 
 type Q = Record<string, string | undefined>;
 type Row = Record<string, unknown>;
@@ -39,7 +42,11 @@ function json<T>(v: unknown, fallback: T): T {
  */
 @Injectable()
 export class V2ExtService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly classes: ClassRegistryService,
+    @Optional() private readonly yearGuard?: YearArchiveGuard,
+  ) {}
 
   private async rows<T extends Row = Row>(sql: Prisma.Sql): Promise<T[]> {
     return this.prisma.$queryRaw<T[]>(sql);
@@ -149,6 +156,18 @@ export class V2ExtService {
     if (!kw) return { items: [] };
     const like = `%${kw.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
     const scope = this.scope(actor);
+    const isStudent = actor.role === "student";
+    // 成果 / 参赛：学生只见自己的，教师与管理员看全校（成果限已发布）。
+    // 用户目录：仅教师/管理员可搜，且不投影 phone / email 等敏感列。
+    const showcaseScope: Prisma.Sql = isStudent
+      ? Prisma.sql` AND s.author_id = ${actor.id}::uuid`
+      : Prisma.sql` AND s.status = 'published'`;
+    const activityScope: Prisma.Sql = isStudent
+      ? Prisma.sql` AND a.student_id = ${actor.id}::uuid`
+      : Prisma.empty;
+    const userScope: Prisma.Sql = isStudent
+      ? Prisma.sql` AND false`
+      : Prisma.empty;
     const rows = await this.rows(Prisma.sql`
       SELECT 'project' AS kind, p.id::text AS id, p.title, p.summary AS excerpt, p.created_at
         FROM v2_projects p WHERE p.deleted_at IS NULL AND (p.title ILIKE ${like} OR COALESCE(p.summary,'') ILIKE ${like}) ${scope}
@@ -161,6 +180,21 @@ export class V2ExtService {
       SELECT 'cobuild' AS kind, c.id::text, c.title, c.body, c.created_at
         FROM v2_cobuild_posts c WHERE c.deleted_at IS NULL AND c.review_status='approved'
          AND (c.title ILIKE ${like} OR COALESCE(c.body,'') ILIKE ${like})
+      UNION ALL
+      SELECT 'showcase' AS kind, s.id::text, s.title, COALESCE(s.summary, LEFT(COALESCE(s.content,''),200)), s.created_at
+        FROM showcases s
+       WHERE s.deleted_at IS NULL ${showcaseScope}
+         AND (s.title ILIKE ${like} OR COALESCE(s.summary,'') ILIKE ${like})
+      UNION ALL
+      SELECT 'activity' AS kind, a.id::text, a.work_title, a.description, a.created_at
+        FROM activity_submissions a
+       WHERE a.deleted_at IS NULL ${activityScope}
+         AND (a.work_title ILIKE ${like} OR COALESCE(a.description,'') ILIKE ${like})
+      UNION ALL
+      SELECT 'user' AS kind, u.id::text, u.name, CONCAT_WS(' / ', COALESCE(u.class_name,''), COALESCE(u.grade,'')), u.created_at
+        FROM users u
+       WHERE u.deleted_at IS NULL ${userScope}
+         AND (u.name ILIKE ${like} OR COALESCE(u.class_name,'') ILIKE ${like})
       ORDER BY created_at DESC LIMIT 40
     `);
     return { items: rows };
@@ -256,6 +290,7 @@ export class V2ExtService {
 
   async patchProject(actor: AuthUser, id: string, body: Row) {
     await this.assertProjectOwner(actor, id);
+    await assertProjectYearWritable(this.yearGuard, id);
     const sets: Prisma.Sql[] = [];
     if (body.progress !== undefined) sets.push(Prisma.sql`progress=${clamp(body.progress, 0, 100, 0)}`);
     if (body.cover_color !== undefined) sets.push(Prisma.sql`cover_color=${str(body.cover_color, 16) || "blue"}`);
@@ -280,6 +315,7 @@ export class V2ExtService {
 
   async setTags(actor: AuthUser, id: string, body: Row) {
     await this.assertProjectOwner(actor, id);
+    await assertProjectYearWritable(this.yearGuard, id);
     const raw = Array.isArray(body.tags) ? (body.tags as unknown[]) : [];
     const tags = [...new Set(raw.map((t) => str(t, 32)).filter(Boolean))].slice(0, 12);
     // 删标签 + 逐条插 + 更新主表必须原子：以前中途任一语句失败，
@@ -312,6 +348,7 @@ export class V2ExtService {
 
   async createMilestone(actor: AuthUser, id: string, body: Row) {
     await this.assertProjectOwner(actor, id);
+    await assertProjectYearWritable(this.yearGuard, id);
     const title = str(body.title, 160);
     if (!title) throw Errors.validation("请填写里程碑名称");
     const status = ["todo", "doing", "done"].includes(String(body.status)) ? String(body.status) : "todo";
@@ -328,6 +365,7 @@ export class V2ExtService {
 
   async patchMilestone(actor: AuthUser, id: string, mid: string, body: Row) {
     await this.assertProjectOwner(actor, id);
+    await assertProjectYearWritable(this.yearGuard, id);
     const sets: Prisma.Sql[] = [];
     if (body.title !== undefined) sets.push(Prisma.sql`title=${str(body.title, 160)}`);
     if (body.detail !== undefined) sets.push(Prisma.sql`detail=${str(body.detail, 2000)}`);
@@ -343,12 +381,14 @@ export class V2ExtService {
 
   async deleteMilestone(actor: AuthUser, id: string, mid: string) {
     await this.assertProjectOwner(actor, id);
+    await assertProjectYearWritable(this.yearGuard, id);
     await this.exec(Prisma.sql`DELETE FROM v2_project_milestones WHERE id=${mid}::uuid AND project_id=${id}::uuid`);
     return { deleted: true };
   }
 
   async duplicateProject(actor: AuthUser, id: string) {
     const row = await this.assertProjectOwner(actor, id);
+    await assertProjectYearWritable(this.yearGuard, id);
     // 复制涉及项目、成员、标签三张表，必须同事务，否则失败会留下没有成员的空壳课题。
     const nid = await this.prisma.$transaction(async (tx) => {
       const [created] = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
@@ -545,6 +585,7 @@ export class V2ExtService {
   }
 
   async patchQuick(actor: AuthUser, id: string, body: Row) {
+    await assertEntityYearWritable(this.yearGuard, 'record', id);
     const [owner] = await this.rows(Prisma.sql`
       SELECT p.owner_user_id::text AS owner FROM v2_experiment_records r JOIN v2_projects p ON p.id=r.project_id WHERE r.id=${id}::uuid
     `);
@@ -566,6 +607,7 @@ export class V2ExtService {
   /** 随手记一键升级为正式课题：保留原记录，另建课题并把记录挂过去。 */
   async promoteQuick(actor: AuthUser, id: string, body: Row) {
     requireUuid(id, "随手记");
+    await assertYearWritable(this.yearGuard, currentSchoolYear());
     const [rec] = await this.rows<{
       question: string | null; plan: string | null; project_id: string; owner_user_id: string;
     }>(Prisma.sql`
@@ -603,6 +645,18 @@ export class V2ExtService {
 
   // ---------------------------------------------------------------- 班级共建
 
+  /**
+   * 班级共建列表。
+   *
+   * 教师只看得到两拨内容：自己带的班 + 自己发的。
+   *
+   * 以前不按角色区分，等于全校共建对任何教师全量可见 ——
+   * 而共建里常常带着别班的现场照片、进度与复盘，属于越权。
+   *
+   * 老师自己发的那些为什么留着：老师发帖时 class_name 取的是教研组
+   * （teachers 那格存的是教研组，不是班），自动补班级在多班场景下没有意义，
+   * 所以改成「按作者兜底」——他能看见自己发的，但别班发的看不见。
+   */
   async cobuildList(actor: AuthUser, q: Q) {
     const kw = str(q.keyword, 60);
     const like = `%${kw.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
@@ -613,6 +667,7 @@ export class V2ExtService {
     const mine = q.mine === "1";
     const order: Prisma.Sql = sort === "hot" ? Prisma.sql`c.likes_count DESC, c.comments_count DESC, c.created_at DESC`
       : Prisma.sql`c.is_pinned DESC, c.created_at DESC`;
+    const teacherScope = await this.teacherCobuildScope(actor);
     const rows = await this.rows(Prisma.sql`
       SELECT c.id::text, c.post_type, c.class_name, c.title, c.body, c.attachments,
              c.author_id::text, c.display_name, c.review_status, c.reject_note,
@@ -621,6 +676,7 @@ export class V2ExtService {
         FROM v2_cobuild_posts c
        WHERE c.deleted_at IS NULL
          ${actor.role === "student" ? Prisma.sql`AND (c.review_status='approved' OR c.author_id=${actor.id}::uuid)` : Prisma.empty}
+         ${teacherScope}
          ${kw ? Prisma.sql`AND (c.title ILIKE ${like} OR COALESCE(c.body,'') ILIKE ${like})` : Prisma.empty}
          ${cls ? Prisma.sql`AND c.class_name=${cls}` : Prisma.empty}
          ${type ? Prisma.sql`AND c.post_type=${type}` : Prisma.empty}
@@ -631,7 +687,22 @@ export class V2ExtService {
     return { items: rows };
   }
 
+  /**
+   * 教师的共建可见范围：自己带的班 + 自己发的。
+   * 管理员与学生不受这一层限制（管理员看全校，学生看已审核与自己发的）。
+   */
+  private async teacherCobuildScope(actor: AuthUser): Promise<Prisma.Sql> {
+    if (actor.role !== "teacher") return Prisma.empty;
+    const names = await this.classes.teacherClassNames(actor.id);
+    if (!names.length) {
+      // 一个班都不带 → 只能看自己发的。
+      return Prisma.sql`AND c.author_id=${actor.id}::uuid`;
+    }
+    return Prisma.sql`AND (c.class_name IN (${Prisma.join(names.map((n) => Prisma.sql`${n}`), ", ")}) OR c.author_id=${actor.id}::uuid)`;
+  }
+
   async cobuildFlag(actor: AuthUser, id: string, body: Row) {
+    await assertEntityYearWritable(this.yearGuard, 'cobuild', id);
     if (actor.role === "student") throw Errors.forbidden();
     const sets: Prisma.Sql[] = [];
     if (body.is_pinned !== undefined) sets.push(Prisma.sql`is_pinned=${Boolean(body.is_pinned)}`);
@@ -648,6 +719,7 @@ export class V2ExtService {
       .filter((x): x is string => isUuid(x))
       .slice(0, 50);
     if (!ids.length) throw Errors.validation("请选择要审核的内容");
+    for (const cid of ids) await assertEntityYearWritable(this.yearGuard, 'cobuild', cid);
     const action = body.action === "reject" ? "rejected" : "approved";
     const note = str(body.note, 500);
     // 单条 SQL 批量更新 + 一次取回作者：以前是 N 次 UPDATE + N 次 SELECT。
@@ -716,6 +788,7 @@ export class V2ExtService {
     if (actor.role === "student") throw Errors.forbidden();
     const items = (Array.isArray(body.items) ? (body.items as Row[]) : []).slice(0, 200);
     const year = str(body.school_year, 16) || currentSchoolYear();
+    await assertYearWritable(this.yearGuard, year);
     let n = 0;
     let skipped = 0;
     for (const it of items) {
@@ -812,6 +885,7 @@ export class V2ExtService {
   }
 
   async patchStat(actor: AuthUser, id: string, body: Row) {
+    await assertEntityYearWritable(this.yearGuard, 'stat', id);
     if (actor.role === "student") throw Errors.forbidden();
     const sets: Prisma.Sql[] = [];
     for (const k of ["experiment_count", "student_participation_count", "exhibition_count"]) {
@@ -824,6 +898,7 @@ export class V2ExtService {
   }
 
   async deleteStat(actor: AuthUser, id: string) {
+    await assertEntityYearWritable(this.yearGuard, 'stat', id);
     if (actor.role !== "admin") throw Errors.forbidden();
     await this.exec(Prisma.sql`DELETE FROM v2_activity_stats WHERE id=${id}::uuid`);
     return { deleted: true };
@@ -831,11 +906,26 @@ export class V2ExtService {
 
   // ---------------------------------------------------------------- 成长报告
 
-  /** 学生强制看自己；教师/管理员可指定他人，但必须是合法 UUID。 */
+  /**
+   * 学生强制看自己；教师/管理员可指定他人，但必须是合法 UUID。
+   *
+   * 写入方向（saveReportSection）不能沿用「缺省即操作者自己」——
+   * 那会把教师写的评语落到教师自己名下，学生的报告里永远看不到，
+   * 而且教师本人还是个合法的 users.id，数据库层面不会报错，
+   * 属于「静默写错地方」的缺陷。所以写操作单独要求显式指定学生。
+   */
   private reportStudent(actor: AuthUser, raw: unknown): string {
     if (actor.role === "student") return actor.id;
     const v = str(raw, 64);
     return v ? requireUuid(v, "学生") : actor.id;
+  }
+
+  /** 写报告章节时用的学生解析：教师/管理员必须显式指定学生。 */
+  private reportStudentForWrite(actor: AuthUser, raw: unknown): string {
+    if (actor.role === "student") return actor.id;
+    const v = str(raw, 64);
+    if (!v) throw Errors.validation("请先选择要为其撰写报告章节的学生");
+    return requireUuid(v, "学生");
   }
 
   async reportSections(actor: AuthUser, q: Q) {
@@ -845,7 +935,7 @@ export class V2ExtService {
       school_year: year,
       student_id: studentId,
       items: await this.rows(Prisma.sql`
-        SELECT id::text, section_key, title, body, author_name, sort_no, updated_at
+        SELECT id::text, section_key, title, body, is_html, author_name, sort_no, updated_at
           FROM v2_report_sections WHERE student_id=${studentId}::uuid AND school_year=${year}
          ORDER BY sort_no, created_at
       `),
@@ -853,17 +943,25 @@ export class V2ExtService {
   }
 
   async saveReportSection(actor: AuthUser, body: Row) {
-    const studentId = this.reportStudent(actor, body.student_id);
+    const studentId = this.reportStudentForWrite(actor, body.student_id);
     const year = str(body.school_year, 16) || currentSchoolYear();
+    await assertYearWritable(this.yearGuard, year);
     const key = str(body.section_key, 32);
     const title = str(body.title, 120);
     if (!key || !title) throw Errors.validation("章节标识与标题不能为空");
+    // 富文本章节先过白名单清洗再落库；纯文本章节原样存。
+    // is_html 是标记位：没有它，历史纯文本章节会被当 HTML 渲染。
+    const isHtml = body.is_html === true || body.is_html === "true";
+    const content = isHtml
+      ? cleanRichTextForStore(str(body.body, 60000), 60000)
+      : str(body.body, 8000);
     await this.exec(Prisma.sql`
-      INSERT INTO v2_report_sections (student_id, school_year, section_key, title, body, author_id, author_name, sort_no)
-      VALUES (${studentId}::uuid, ${year}, ${key}, ${title}, ${str(body.body, 8000)},
+      INSERT INTO v2_report_sections (student_id, school_year, section_key, title, body, is_html, author_id, author_name, sort_no)
+      VALUES (${studentId}::uuid, ${year}, ${key}, ${title}, ${content}, ${isHtml},
               ${actor.id}::uuid, ${actor.name}, ${clamp(body.sort_no, 0, 99, 0)})
       ON CONFLICT (student_id, school_year, section_key)
-      DO UPDATE SET title=EXCLUDED.title, body=EXCLUDED.body, author_id=EXCLUDED.author_id,
+      DO UPDATE SET title=EXCLUDED.title, body=EXCLUDED.body, is_html=EXCLUDED.is_html,
+                    author_id=EXCLUDED.author_id,
                     author_name=EXCLUDED.author_name, sort_no=EXCLUDED.sort_no, updated_at=now()
     `);
     await this.feed(actor, "report", "section", `撰写报告章节「${title}」`);
@@ -892,7 +990,7 @@ export class V2ExtService {
        WHERE student_id=${studentId}::uuid AND school_year=${year} ORDER BY administered_at
     `);
     const sections = await this.rows(Prisma.sql`
-      SELECT section_key, title, body, author_name FROM v2_report_sections
+      SELECT section_key, title, body, is_html, author_name FROM v2_report_sections
        WHERE student_id=${studentId}::uuid AND school_year=${year} ORDER BY sort_no
     `);
     const assessments = await this.rows<{ dimension_scores: Row; assessor_role: string; round: string }>(Prisma.sql`
@@ -1009,6 +1107,7 @@ export class V2ExtService {
   }
 
   async deleteProject(actor: AuthUser, id: string) {
+    await assertEntityYearWritable(this.yearGuard, 'project', id);
     requireUuid(id, "课题");
     const [row] = await this.rows<{ owner_user_id: string; title: string }>(Prisma.sql`
       SELECT owner_user_id::text, title FROM v2_projects WHERE id=${id}::uuid AND deleted_at IS NULL
@@ -1022,6 +1121,7 @@ export class V2ExtService {
   }
 
   async deleteQuick(actor: AuthUser, id: string) {
+    await assertEntityYearWritable(this.yearGuard, 'quick', id);
     requireUuid(id, "随手记");
     const [row] = await this.rows<{ created_by: string; title: string }>(Prisma.sql`
       SELECT created_by::text, COALESCE(question, '随手记') AS title
@@ -1038,6 +1138,7 @@ export class V2ExtService {
   }
 
   async deleteCobuild(actor: AuthUser, id: string) {
+    await assertEntityYearWritable(this.yearGuard, 'cobuild', id);
     requireUuid(id, "共建内容");
     const [row] = await this.rows<{ author_id: string; title: string }>(Prisma.sql`
       SELECT author_id::text, title FROM v2_cobuild_posts WHERE id=${id}::uuid AND deleted_at IS NULL
@@ -1093,6 +1194,7 @@ export class V2ExtService {
   }
 
   async deleteScaleResult(actor: AuthUser, id: string) {
+    await assertEntityYearWritable(this.yearGuard, 'scaleResult', id);
     requireUuid(id, "量表记录");
     if (actor.role === "student") throw Errors.forbidden();
     const [row] = await this.rows<{ instrument: string; student_name: string | null }>(Prisma.sql`
@@ -1121,6 +1223,7 @@ export class V2ExtService {
   }
 
   async deleteReportSection(actor: AuthUser, id: string) {
+    await assertEntityYearWritable(this.yearGuard, 'reportSection', id);
     requireUuid(id, "报告章节");
     const [row] = await this.rows<{ student_id: string; title: string }>(Prisma.sql`
       SELECT student_id::text, title FROM v2_report_sections WHERE id=${id}::uuid
@@ -1135,6 +1238,7 @@ export class V2ExtService {
   }
 
   async deleteShare(actor: AuthUser, id: string) {
+    await assertEntityYearWritable(this.yearGuard, 'share', id);
     requireUuid(id, "分享链接");
     const [row] = await this.rows<{ student_id: string; school_year: string }>(Prisma.sql`
       SELECT student_id::text, school_year FROM v2_growth_report_shares WHERE id=${id}::uuid

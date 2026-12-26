@@ -57,6 +57,7 @@ export function StudentRecycleBinPage() {
         </p>
         <Space wrap style={{ marginBottom: 12 }}>
           <Segmented
+            className="recycle-module-segmented"
             value={module || 'all'}
             onChange={(v) => setModule(String(v) === 'all' ? '' : String(v))}
             options={[

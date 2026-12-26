@@ -85,13 +85,19 @@ function readCookie(name: string): string {
 function withTimeout(outer?: AbortSignal | null): { signal: AbortSignal; clear: () => void } {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new DOMException('请求超时', 'TimeoutError')), REQUEST_TIMEOUT_MS);
+  const onOuterAbort = () => controller.abort(outer?.reason);
   if (outer) {
     if (outer.aborted) controller.abort(outer.reason);
-    else outer.addEventListener('abort', () => controller.abort(outer.reason), { once: true });
+    else outer.addEventListener('abort', onOuterAbort, { once: true });
   }
   return {
     signal: controller.signal,
-    clear: () => clearTimeout(timer),
+    clear: () => {
+      clearTimeout(timer);
+      // 页面级 signal 是长生命周期的：不摘掉监听器，每发一个请求就多挂一个，
+      // 请求完成后还可能在将来被误触发 abort。
+      if (outer) outer.removeEventListener('abort', onOuterAbort);
+    },
   };
 }
 
@@ -202,9 +208,15 @@ export function mapErrorMessage(code: number, fallback: string): string {
     case 40915:
       return '房间编码已存在';
     case 42901:
-      return '导出过于频繁';
+      // 42901 同时用于「导入/导出限流」与「全局请求限流」：
+      // 后端会带各自的 message，优先展示它，避免普通列表被限流时误报「导出过于频繁」。
+      return fallback || '请求过于频繁，请稍后再试';
     case 42902:
       return '尝试过多，请稍后';
+    // 维护模式：后端会把管理员写的公告文案带在 message 里，
+    // 优先用它，别把「系统正在维护」这个事实抹掉。
+    case 50302:
+      return fallback || '系统正在维护，请稍后再试';
     default:
       return fallback;
   }

@@ -14,7 +14,8 @@ import { PrismaService } from "../../common/prisma/prisma.service";
  *  - 统一软删 + 写 v2_deletion_audit 审计（C2）；
  *  - 批量不限制条数（C3），但仍设 500 的硬上限防止一次请求把连接打满；
  *  - 删除前整行快照写 v2_recycle_bin，支持一键恢复（C4）；
- *  - 学生仅可删草稿/未提交（C5）；已审核通过禁删，须先撤销审核（C6）。
+ *  - 学生仅可删草稿/未提交（C5）；已审核通过禁删，须先撤销审核（C6）；
+ *  - V2.6.8：教师有独立回收站，只看 / 只恢复自己删除的记录；管理员仍看全量。
  *
  * 表白名单是硬约束：所有表名从常量映射取，绝不拼接前端传来的字符串，
  * 避免 SQL 注入与误删审计表。
@@ -192,20 +193,24 @@ export class RecycleBinService {
 
   /**
    * 回收站列表（默认只列未恢复项）。
-   * 学生只看得到自己删的，且只在 7 天内可恢复的范围内；教师与管理员看全量。
+   * 学生只看自己删的且只在 7 天内；教师看自己删的（完整保留期内）；管理员看全量。
    */
   async list(actor: AuthUser, q: Record<string, string | undefined>) {
     const module = String(q.module ?? "").trim();
     const isStudent = actor.role === "student";
+    const isTeacher = actor.role === "teacher";
+    const scopedActor = isStudent || isTeacher;
     const items = await this.prisma.$queryRaw<Row[]>(Prisma.sql`
       SELECT id::text, module, resource_id::text, title, actor_name, actor_id::text, deleted_at, restored_at,
              (deleted_at + make_interval(days => ${RECYCLE_RETENTION_DAYS})) AS expires_at
         FROM v2_recycle_bin
        WHERE restored_at IS NULL
          ${module ? Prisma.sql`AND module = ${module}` : Prisma.empty}
-         ${isStudent
+         ${scopedActor
            ? Prisma.sql`AND actor_id = ${actor.id}::uuid
-                       AND deleted_at > now() - make_interval(days => ${STUDENT_RESTORE_DAYS})`
+                       ${isStudent
+                         ? Prisma.sql`AND deleted_at > now() - make_interval(days => ${STUDENT_RESTORE_DAYS})`
+                         : Prisma.empty}`
            : Prisma.empty}
        ORDER BY deleted_at DESC
        LIMIT 300
@@ -216,6 +221,8 @@ export class RecycleBinService {
       items,
       modules: RECYCLE_MODULES.map((k) => ({ key: k, label: TABLES[k].title })),
       student_scope: isStudent,
+      teacher_scope: isTeacher,
+      actor_scope: scopedActor ? "self" : "all",
       student_restore_days: STUDENT_RESTORE_DAYS,
       retention_days: RECYCLE_RETENTION_DAYS,
     };
@@ -223,10 +230,12 @@ export class RecycleBinService {
 
   /**
    * 一键恢复：按模块白名单把 deleted_at 置回 NULL。
-   * 学生可恢复自己删的、且删除未超过 7 天的记录；教师与管理员可恢复任意。
+   * 学生可恢复自己删的、且删除未超过 7 天的记录；
+   * 教师可恢复自己删的（完整保留期内）；管理员可恢复任意。
    */
   async restore(actor: AuthUser, id: string) {
     const isStudent = actor.role === "student";
+    const isTeacher = actor.role === "teacher";
     const rows = await this.prisma.$queryRaw<Row[]>(Prisma.sql`
       SELECT id::text, module, resource_id::text, actor_id::text, deleted_at
         FROM v2_recycle_bin
@@ -234,10 +243,12 @@ export class RecycleBinService {
     `);
     const row = rows[0];
     if (!row) throw Errors.notFound("回收站记录不存在或已恢复");
-    if (isStudent) {
+    if (isStudent || isTeacher) {
       if (String(row.actor_id ?? "") !== actor.id) {
         throw Errors.forbidden("只能恢复自己删除的记录");
       }
+    }
+    if (isStudent) {
       const days = Number((row.deleted_at as Date | null)?.getTime?.() ?? 0);
       const ageDays = days > 0 ? (Date.now() - days) / 86400000 : 0;
       if (ageDays > STUDENT_RESTORE_DAYS) {

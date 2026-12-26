@@ -59,4 +59,5 @@ export {
   CheckSquareOutlined,
   LineChartOutlined,
   CloudUploadOutlined,
+  SettingOutlined,
 } from '@ant-design/icons';

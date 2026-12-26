@@ -108,7 +108,7 @@ export function FunnelPanel() {
                       percent={Math.min(100, s.rateFromTop)}
                       showInfo={false}
                       size="small"
-                      strokeColor={s.rateFromTop >= 80 ? '#0f8a5f' : s.rateFromTop >= 50 ? '#1e5ea8' : '#c2410c'}
+                      strokeColor={s.rateFromTop >= 80 ? 'var(--rp-success)' : s.rateFromTop >= 50 ? 'var(--rp-blue)' : 'var(--rp-danger)'}
                     />
                     {s.dropped > 0 ? (
                       <Tooltip title={`上一环到这一环流失 ${s.dropped} 条`}>

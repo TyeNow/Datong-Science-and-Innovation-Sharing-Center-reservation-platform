@@ -70,6 +70,30 @@ export interface AuthUser {
   role: Role;
   must_change_password: boolean;
   status?: 'active' | 'disabled';
+  /** V2.6.4 · 教师是否还没有任何任教班级（true 表示改密时必须选班） */
+  need_class_selection?: boolean;
+  /** V2.6.4 · 教师当前带的班级 id */
+  teacher_class_ids?: string[];
+  /** V2.6.9 · 当前生效昵称 */
+  nickname?: string;
+  /** V2.6.9 · 昵称审核状态：none / pending / approved / rejected */
+  nickname_status?: 'none' | 'pending' | 'approved' | 'rejected';
+  /** 待审昵称 */
+  nickname_pending?: string | null;
+  /** 驳回原因 */
+  nickname_reject_reason?: string | null;
+}
+
+/** V2.6.9 · 昵称审核申请（管理员视角） */
+export interface NicknameRequest {
+  id: string;
+  principal: string;
+  current_name: string;
+  requested_nickname: string | null;
+  status: 'none' | 'pending' | 'approved' | 'rejected';
+  reject_reason: string | null;
+  reviewed_at: string | null;
+  class_name: string | null;
 }
 
 export interface LoginRequest {
@@ -330,6 +354,13 @@ export interface CreateShowcaseRequest {
   visibility?: 'school_only' | 'campus_network_readonly' | 'internet_public';
   contains_minors?: boolean;
   consent_status?: 'unverified' | 'verified' | 'not_applicable';
+  /**
+   * V2.6.5 · 归属学生。
+   *
+   * 管理员 / 教师代学生记录成果时填学生的 id；不填就是平台级成果，
+   * 不归属任何学生（首页成果墙那一批）。
+   */
+  author_id?: string;
 }
 
 export type ShowcaseBlock = {
@@ -353,6 +384,17 @@ export interface Showcase {
   consent_status?: 'unverified' | 'verified' | 'not_applicable';
   status?: 'pending_review' | 'published' | 'rejected' | 'unpublished';
   published_at?: string;
+  created_at?: string;
+  /** V2.6.4 · 公开申请状态：none 未申请 / pending 待审核 / approved 已通过 / rejected 已驳回 */
+  public_request?: 'none' | 'pending' | 'approved' | 'rejected';
+  /** 申请说明（待审核时）或驳回原因（已驳回时），直接展示给学生 */
+  public_request_note?: string | null;
+  public_request_at?: string | null;
+  public_reviewed_at?: string | null;
+  /** 审核视角才有的作者信息 */
+  author_name?: string | null;
+  author_class_id?: string | null;
+  author_class_name?: string | null;
 }
 
 export interface AiProvider {
@@ -502,6 +544,8 @@ export interface UserAccount {
   must_change_password?: boolean;
   created_at?: string;
   class_name?: string | null;
+  /** V2.6.4 · 班级主表 id，权威归属；class_name 只是快照 */
+  class_id?: string | null;
   grade?: string | null;
   phone?: string | null;
 }
@@ -663,4 +707,87 @@ export interface CreateFeedbackBody {
   title: string;
   content: string;
   contact?: string;
+}
+
+/** V2.6.4 · 管理员系统设置 */
+export interface MaintenanceState {
+  enabled: boolean;
+  message?: string;
+  updated_at?: string;
+}
+
+export interface RestartRequest {
+  nonce: string;
+  requested_at: string;
+  requested_by?: string;
+  requested_by_name?: string;
+  /** 非空表示宿主守护脚本已执行完这次重启 */
+  handled_at?: string;
+}
+
+export interface RuntimeStatus {
+  node_version: string;
+  platform: string;
+  uptime_seconds: number;
+  started_at: string;
+  memory: { rss: number; heap_used: number; heap_total: number };
+  disk: { total: number; free: number; usedPercent: number };
+  api_version: string;
+}
+
+export interface SystemSettingsOverview {
+  maintenance: MaintenanceState;
+  restart: RestartRequest | null;
+  runtime: RuntimeStatus;
+}
+
+/**
+ * V2.6.4 · 班级主表
+ *
+ * class_name 在历史表里是自由文本快照，class_id 才是权威归属。
+ * 前端展示班级名、提交班级 id，两件事分开，别混用。
+ */
+export interface ClassItem {
+  id: string;
+  name: string;
+  grade: string;
+  school_year: string;
+  sort_no: number;
+  /** 班主任用户 id；一个班有多个班主任时后端置空 */
+  head_teacher_id?: string | null;
+  student_count?: number;
+  teacher_count?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+/** 班级下拉选项：教师首次登录选班、后台下拉框用。 */
+export interface ClassOption {
+  id: string;
+  name: string;
+  grade: string;
+  school_year: string;
+  sort_no: number;
+}
+
+/** 教师任教班级的一条归属记录。 */
+export interface TeacherClassItem {
+  class_id: string;
+  class_name: string;
+  grade?: string;
+  school_year?: string;
+  sort_no?: number;
+  /** 是否班主任 */
+  is_head: boolean;
+  /** 后端同时给 confirmed 与 confirmed_at 两个口径 */
+  confirmed?: boolean;
+  confirmed_at?: string | null;
+  assigned_at?: string | null;
+}
+
+/** 某个教师的任教班级全貌。 */
+export interface TeacherClassList {
+  teacher_id: string;
+  teacher_name: string;
+  items: TeacherClassItem[];
 }

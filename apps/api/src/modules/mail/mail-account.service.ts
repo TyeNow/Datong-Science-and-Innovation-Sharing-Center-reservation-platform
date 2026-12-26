@@ -13,14 +13,14 @@ import { verifyCodeMail } from "./mail.templates";
  * 核心是"归属验证"：填了邮箱不算数，收到验证码才算。
  *
  * 防滥用措施：
- * - 同一用户 10 分钟内只能申请 1 次验证码（防轰炸收件箱）；
+ * - 同一用户 20 秒内只能申请 1 次验证码（防轰炸收件箱，兼顾重发体验）；
  * - 验证码只存哈希，库里泄露了也拿不到明文码；
  * - 验证码 10 分钟过期、最多试 5 次；
  * - 已被别的账号占用的邮箱（已验证）直接拒绝。
  */
 
 const CODE_TTL_MS = 10 * 60 * 1000;
-const RESEND_INTERVAL_MS = 10 * 60 * 1000;
+const RESEND_INTERVAL_MS = 20 * 1000;
 const MAX_ATTEMPTS = 5;
 
 @Injectable()
@@ -81,7 +81,7 @@ export class MailAccountService {
     });
     if (taken) throw Errors.conflict("该邮箱已被其他账号绑定");
 
-    // 频次限制：10 分钟一次
+    // 频次限制：20 秒一次
     const recent = await this.prisma.emailVerification.findFirst({
       where: {
         userId: user.id,

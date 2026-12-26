@@ -1,8 +1,10 @@
 import { Alert, Button, Empty, Spin, Table, Tag } from 'antd';
+import { DeveloperCredit } from '../../components/DeveloperCredit';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { SafetyCertificateOutlined } from '../../icons';
 import { suiteApi, type SuiteRow } from '../../services/suite';
+import { formatTime } from '../../lib/format';
 import { asList, asText } from './hub/HubCommon';
 
 /**
@@ -73,7 +75,7 @@ export function PublicLabPage() {
                     pagination={false}
                     dataSource={today}
                     columns={[
-                      { title: '时间', dataIndex: 'starts_at', width: 150, render: (v: string) => asText(v).slice(11, 16) },
+                      { title: '时间', dataIndex: 'starts_at', width: 150, render: (v: string) => formatTime(v) },
                       { title: '使用者', dataIndex: 'user_name', width: 110 },
                       { title: '班级', dataIndex: 'class_name', render: (v: string) => asText(v) || '—' },
                     ]}
@@ -110,7 +112,7 @@ export function PublicLabPage() {
         </Spin>
         <div className="v2-shared-foot">
           <SafetyCertificateOutlined /> 本页面只展示实验室的公开信息，不含预约详情与个人信息。
-          <span>开发者 TyeNow · Copyright © 成都市第二十中学校</span>
+          <DeveloperCredit variant="inline" />
         </div>
       </div>
     </div>

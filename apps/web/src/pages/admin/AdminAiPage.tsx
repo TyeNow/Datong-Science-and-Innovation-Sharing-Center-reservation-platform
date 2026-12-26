@@ -1,7 +1,13 @@
 import { Alert, AutoComplete, Button, Form, Input, Select, Spin, Switch, message } from 'antd';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { aiApi } from '../../services/resources';
 import type { AiConfig, AiProvider } from '../../types/api';
+
+/**
+ * 自定义（OpenAI 兼容）厂商没有预设模型名，这里只给几个常见模型名当建议，
+ * 真正的可用模型以「从模型厂商拉取」的结果为准。
+ */
+const CUSTOM_MODEL_SUGGESTIONS = ['gpt-4o-mini', 'gpt-4o', 'deepseek-chat', 'glm-4-flash', 'qwen-plus'];
 
 /**
  * AI 助手设置。
@@ -17,6 +23,10 @@ export function AdminAiPage() {
   const [fetching, setFetching] = useState(false);
   const [dynamicModels, setDynamicModels] = useState<string[]>([]);
   const [provider, setProvider] = useState<string>('deepseek');
+  // 下拉里当前输入的词：候选为空时用来区分「没拉到模型」和「正在手输模型名」
+  const [modelSearch, setModelSearch] = useState('');
+  // 已填的模型名：下拉要始终把它算进候选，否则 antd 会因「过滤后为空」而锁死下拉
+  const modelValue = Form.useWatch('model', form);
 
   useEffect(() => {
     Promise.all([aiApi.providers(), aiApi.config()])
@@ -42,9 +52,26 @@ export function AdminAiPage() {
 
   const current = providers.find((p) => p.id === provider);
 
+  /**
+   * 下拉候选：厂商预设或刚拉取到的列表 + 当前已填的模型名。
+   * 必须把已填值并进来，否则 antd 会把当前值当成搜索词做本地过滤，
+   * 一旦该值不在候选里，过滤结果为空，下拉会被 rc-select 直接锁死（点了没反应）。
+   */
+  const modelOptions = useMemo(() => {
+    const base = dynamicModels.length
+      ? dynamicModels
+      : current?.id === 'custom'
+        ? CUSTOM_MODEL_SUGGESTIONS
+        : current?.models || [];
+    const all = [...base, modelValue].filter((m): m is string => typeof m === 'string' && m.length > 0);
+    return Array.from(new Set(all)).map((m) => ({ value: m }));
+  }, [dynamicModels, current, modelValue]);
+
   function onProviderChange(id: string) {
     setProvider(id);
     const preset = providers.find((p) => p.id === id);
+    // 换厂商后上一家的模型列表就不适用了，先清掉，避免下拉里混着别家的模型名
+    setDynamicModels([]);
     form.setFieldsValue({
       provider: id,
       base_url: preset?.base_url || '',
@@ -105,17 +132,30 @@ export function AdminAiPage() {
   /** 从模型厂商的 /models 接口拉取真实可用模型，密钥只发到本服务器、由服务端代为请求 */
   async function fetchModels() {
     const v = form.getFieldsValue();
+    const baseUrl = (v.base_url || '').trim();
+    // 先在前端把明显的缺项拦下来并说清楚，否则用户只会看到一句笼统的失败
+    if (!baseUrl) {
+      message.warning('请先填写 API 地址，再拉取模型');
+      return;
+    }
+    if (!(v.api_key || '').trim() && !saved?.has_api_key) {
+      message.warning('请先填写 API KEY（或先保存已有密钥），再拉取模型');
+      return;
+    }
     setFetching(true);
     try {
       const res = await aiApi.models({
-        base_url: v.base_url || undefined,
+        base_url: baseUrl,
         api_key: v.api_key || undefined,
         provider: v.provider || provider,
       });
       setDynamicModels(res.models);
+      // 拉到的模型若正好只有一个，直接填上，省得管理员再去下拉里点一次
+      if (res.models.length === 1) form.setFieldValue('model', res.models[0]);
       message.success(`已从厂商获取 ${res.models.length} 个模型，可在「模型」下拉中选择`);
     } catch (e) {
-      message.error(e instanceof Error ? e.message : '拉取模型失败');
+      // 服务端返回的是 4xx 业务提示（如「请先填写 API KEY」），直接透出中文原因
+      message.error(e instanceof Error ? e.message : '拉取模型失败，请检查 API 地址与密钥');
     } finally {
       setFetching(false);
     }
@@ -157,15 +197,35 @@ export function AdminAiPage() {
           label="模型"
           rules={[{ required: true, message: '请选择或填写模型名' }]}
           extra={
-            <Button size="small" loading={fetching} onClick={() => void fetchModels()} style={{ marginTop: 6 }}>
-              从模型厂商拉取可用模型
-            </Button>
+            <div className="stack" style={{ gap: 6, marginTop: 6 }}>
+              {current?.id === 'custom' ? (
+                <span className="meta">
+                  自定义厂商没有预设模型名：下拉里几个常见模型名只是参考，请以「从模型厂商拉取」的结果为准；也可以直接输入厂商的模型名。
+                </span>
+              ) : null}
+              <div>
+                <Button size="small" loading={fetching} onClick={() => void fetchModels()} style={{ marginTop: 6 }}>
+                  从模型厂商拉取可用模型
+                </Button>
+              </div>
+            </div>
           }
         >
           <AutoComplete
-            options={(dynamicModels.length ? dynamicModels : current?.models || []).map((m) => ({ value: m }))}
+            options={modelOptions}
             placeholder="从预设或厂商列表中选择，也可直接输入模型名"
             filterOption={(input, option) => String(option?.value ?? '').toLowerCase().includes(input.toLowerCase())}
+            onSearch={(v) => setModelSearch(v)}
+            // 必须显式给 notFoundContent：antd 在 combobox 模式下默认把它置空，
+            // rc-select 见候选为空就会把 open 强制按回 false（下拉点了没反应）。
+            // 给一个真值节点后，空候选时也能展开并看到提示。
+            notFoundContent={
+              <span className="meta">
+                {modelSearch.trim()
+                  ? `没有匹配的候选模型，直接回车即可使用「${modelSearch.trim()}」`
+                  : '暂无候选模型：请填写 API 地址与 KEY 后点下方「从模型厂商拉取可用模型」；也可直接输入模型名回车。'}
+              </span>
+            }
           />
         </Form.Item>
 

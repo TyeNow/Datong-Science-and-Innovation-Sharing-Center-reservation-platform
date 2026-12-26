@@ -33,6 +33,9 @@ export const recycleBinApi = {
       items: RecycleItem[];
       modules: RecycleModule[];
       student_scope?: boolean;
+      teacher_scope?: boolean;
+      /** self = 只看自己删除的；all = 看全量 */
+      actor_scope?: 'self' | 'all';
       student_restore_days?: number;
       /** 回收站保留期（天），超期后快照被清理 */
       retention_days?: number;

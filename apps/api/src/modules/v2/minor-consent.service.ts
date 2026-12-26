@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger, Optional } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
 import { randomBytes } from "crypto";
 import { Prisma } from "../../generated/prisma";
@@ -8,6 +8,7 @@ import { AuthUser } from "../../common/guards/auth.types";
 import { PrismaService } from "../../common/prisma/prisma.service";
 import { NotificationsRepository } from "../notifications/notifications.repository";
 import { currentSchoolYear } from "./v2-rubric-presets";
+import { YearArchiveGuard, assertYearWritable, assertEntityYearWritable } from "./year-archive.guard";
 
 type Q = Record<string, string | undefined>;
 type Row = Record<string, unknown>;
@@ -88,6 +89,7 @@ export class MinorConsentService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notes: NotificationsRepository,
+    @Optional() private readonly yearGuard?: YearArchiveGuard,
   ) {}
 
   private async rows<T extends Row = Row>(sql: Prisma.Sql): Promise<T[]> {
@@ -313,6 +315,7 @@ export class MinorConsentService {
     if (!guardianName) throw Errors.validation("请填写监护人姓名");
     const scope = scopesOf(body.scope);
     const year = str(body.school_year, 16) || currentSchoolYear();
+    await assertYearWritable(this.yearGuard, year);
     const token = randomBytes(16).toString("hex");
 
     const out = await this.rows<Row>(Prisma.sql`
@@ -355,6 +358,7 @@ export class MinorConsentService {
     `);
     const row = rows[0];
     if (!row) throw Errors.notFound("授权链接无效或已失效");
+    await assertEntityYearWritable(this.yearGuard, 'consent', str(row.id));
     if (str(row.status) !== "pending") {
       throw Errors.conflict("该授权已签署或已失效，如需变更请联系学校重新发起");
     }
@@ -398,6 +402,7 @@ export class MinorConsentService {
   /** 核验通过。授权生效后，学生成果才能对外公开。 */
   async verify(actor: AuthUser, id: string, body: Row) {
     this.assertStaff(actor);
+    await assertEntityYearWritable(this.yearGuard, 'consent', id);
     const row = await this.prisma.v2ConsentRecord.findUnique({
       where: { id },
       select: { id: true, studentId: true, status: true, deletedAt: true },
@@ -433,11 +438,19 @@ export class MinorConsentService {
   /** 驳回。 */
   async reject(actor: AuthUser, id: string, body: Row) {
     this.assertStaff(actor);
+    await assertEntityYearWritable(this.yearGuard, 'consent', id);
     const row = await this.prisma.v2ConsentRecord.findUnique({
       where: { id },
       select: { id: true, studentId: true, status: true, deletedAt: true },
     });
     if (!row || row.deletedAt) throw Errors.notFound("授权记录不存在");
+    // 与 verify()/batchVerify() 对称：只有待核验的授权可以驳回。
+    // 已 verified 的记录若被 reject 回退，成果侧 consent_status 仍停留在
+    // verified（reject 不做 refreshShowcaseConsent），会出现「授权已驳回、
+    // 成果仍外网公开」的不一致；这类生效授权必须走 revoke（会收回公开内容）。
+    if (row.status !== "signed" && row.status !== "pending") {
+      throw Errors.conflict("只有已签署或待签署的授权可以驳回");
+    }
     const reason = str(body.reason, 1000);
     if (!reason) throw Errors.validation("请填写驳回理由");
     await this.exec(Prisma.sql`
@@ -496,16 +509,20 @@ export class MinorConsentService {
     this.assertStaff(actor);
     const ids = Array.isArray(body.ids) ? body.ids.map((v) => str(v, 64)).filter(Boolean) : [];
     if (!ids.length) throw Errors.validation("请至少选择一条授权");
+    for (const cid of ids) await assertEntityYearWritable(this.yearGuard, 'consent', cid);
     const expiresAt = body.expires_at ? new Date(str(body.expires_at, 30)) : null;
     const note = str(body.note, 1000) || null;
 
     let succeeded = 0;
     const skipped: Array<{ id: string; reason: string }> = [];
+    // 一次批量取出全部目标记录，避免逐条 findUnique 的 N+1。
+    const rows = await this.prisma.v2ConsentRecord.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, studentId: true, status: true, deletedAt: true },
+    });
+    const byId = new Map(rows.map((r) => [r.id, r]));
     for (const id of ids) {
-      const row = await this.prisma.v2ConsentRecord.findUnique({
-        where: { id },
-        select: { id: true, studentId: true, status: true, deletedAt: true },
-      });
+      const row = byId.get(id);
       if (!row || row.deletedAt) {
         skipped.push({ id, reason: "记录不存在" });
         continue;
@@ -622,6 +639,7 @@ export class MinorConsentService {
     `);
     const row = rows[0];
     if (!row) throw Errors.notFound("授权链接无效或已失效");
+    await assertEntityYearWritable(this.yearGuard, 'consent', str(row.id));
     const status = str(row.status);
     if (status === "revoked") throw Errors.conflict("该授权已撤回");
     if (status === "expired") throw Errors.conflict("该授权已到期失效");
@@ -683,6 +701,7 @@ export class MinorConsentService {
   /** 管理员代为撤回（家长当面提出、线下操作）。 */
   async revoke(actor: AuthUser, id: string, body: Row) {
     this.assertStaff(actor);
+    await assertEntityYearWritable(this.yearGuard, 'consent', id);
     const row = await this.prisma.v2ConsentRecord.findUnique({
       where: { id },
       select: { id: true, studentId: true, status: true, deletedAt: true },

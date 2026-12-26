@@ -2,8 +2,16 @@
 
 成都市第二十中学校（茶店子高中部）实验室预约与共享系统。角色：实验员 `admin`、教师 `teacher`、学生 `student`。教室一体机走学生端覆盖层（`/kiosk/*`），不是第四角色。
 
-> **当前版本：V2.4.42**（NestJS 11 + Prisma 7.10 + PostgreSQL 18 + React 19 / antd 6 / Vite 7.3.7，360 接口 / 39 控制器 / 74 表 / 42 迁移，含 PWA 与 Android APK/AAB 工程）。
+> **当前版本：V2.9.7**（NestJS 11 + Prisma 7.10 + PostgreSQL 18 + React 19 / antd 6 / Vite 7.3.7，400 接口 / 326 路径 / 95 表 / 48 迁移，含 PWA 与 Android APK/AAB 工程）。
 > **在线体验站**：`https://tyenow.github.io/Datong-Science-and-Innovation-Sharing-Center-reservation-platform/`（独立静态演示，使用内置演示数据，与生产域名无关）。
+
+## V2.9.5–2.9.7 主要功能
+
+- **预约候补 / 排队**：独立表 `reservation_waitlists`，状态仅 `waiting / promoted / cancelled`，冲突（40909）后可加入，时段释放后按 FIFO 递补；**不含签到 / 核销 / 到场核验**。
+- **智能时段推荐**：以全部启用节次为基准 LEFT JOIN 历史预约，冷门节次优先，前端「荐」角标可见。
+- **成长档案导出**：ExcelJS 多 sheet 导出，`sanitizeCell` 防公式注入。
+- **全局搜索**：后端多表 UNION ALL 检索（角色隔离、敏感字段不投影）+ 前端功能入口索引，结果均可点击直达。
+- **OpenAPI 接口文档**：`/api/v1/docs` 与 `/api/v1/docs/openapi.json`，生产环境 Basic Auth 保护（密码由 `CSRF_SECRET` 派生）。
 
 ## 安全说明
 

@@ -13,7 +13,7 @@ import {
 } from 'antd';
 import { useState } from 'react';
 import dayjs from 'dayjs';
-import { usersApi } from '../../../services/resources';
+import { useStudentOptions } from '../../../hooks/useStudentOptions';
 import {
   parentFeedbackApi,
   suiteApi,
@@ -42,7 +42,8 @@ export function FamilyPanel() {
   const isStudent = role === 'student';
   const digests = useLoader(() => suiteApi.digests(), []);
   const [studentId, setStudentId] = useState('');
-  const [studentOptions, setStudentOptions] = useState<{ value: string; label: string }[]>([]);
+  const { options: studentOptions, loading: studentsLoading, search: searchStudents, ensureLoaded: ensureStudents } =
+    useStudentOptions(!isStudent);
   const [year, setYear] = useState('');
   const [term, setTerm] = useState('上');
   const [busy, setBusy] = useState(false);
@@ -133,16 +134,6 @@ export function FamilyPanel() {
     }
   }
 
-  async function searchStudents(q: string) {
-    if (!q.trim()) return;
-    try {
-      const rows = await usersApi.searchStudents(q.trim());
-      setStudentOptions(rows.map((r) => ({ value: r.id, label: `${r.name}（${r.principal}）` })));
-    } catch {
-      setStudentOptions([]);
-    }
-  }
-
   async function ensure() {
     setBusy(true);
     try {
@@ -197,7 +188,9 @@ export function FamilyPanel() {
                 style={{ width: 230 }}
                 value={studentId || undefined}
                 options={studentOptions}
-                onSearch={(q) => void searchStudents(q)}
+                loading={studentsLoading}
+                onFocus={ensureStudents}
+                onSearch={searchStudents}
                 onChange={(v) => setStudentId(v ?? '')}
                 // 学生是服务端搜出来的，本地再过滤一遍会筛没了：
                 // antd 会拿当前 searchValue 去匹配 options，

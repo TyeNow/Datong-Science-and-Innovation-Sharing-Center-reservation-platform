@@ -59,7 +59,16 @@ describe("成长开卡触发点", () => {
 
   it("GrowthPipelineService 的构造依赖包含通知仓库（开卡要发站内信）", () => {
     // 静态锁构造签名，避免有人把 notes 注掉却不改调用点。
+    // V2.9.3：新增第三个「可选」守卫参数（学年归档只读），故签名长度由 2 变 3。
     const ctor = GrowthPipelineService.length;
-    expect(ctor).toBe(2);
+    expect(ctor).toBe(3);
+  });
+
+  it("学年归档只读：自动立项入口接入可选守卫且保持旁路语义", async () => {
+    const src = await readSrc(SRC_PIPELINE);
+    // 守卫必须可选注入，避免单测手动 new 时因缺依赖而崩。
+    expect(src).toMatch(/@Optional\(\)\s+private readonly yearGuard\?: YearArchiveGuard/);
+    // 自动立项/开会话前先断言学年可写。
+    expect(src).toContain("assertYearWritable(this.yearGuard, currentSchoolYear())");
   });
 });

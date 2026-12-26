@@ -361,20 +361,49 @@ export function useHomeMotion(rootRef: RefObject<HTMLDivElement | null>) {
         .filter((x): x is { stage: HTMLElement; rail: HTMLElement } => x !== null);
       for (const { stage, rail } of stageWidths) {
         const distance = Math.max(0, rail.scrollWidth - rail.clientWidth);
-        // 舞台高度 = 一屏 + 横向距离，滚完这段距离卡片刚好到头
+        // 舞台高度 = 一屏 + 横向溢出宽度，纵向滚过的比例 1:1 映射成 translateX。
+        // V2.5.5 曾在此加过 0.42 屏「停留段」，后来定位到末端空白的真根因是
+        // .pub-rail 自身 overflow:hidden 让裁剪框跟着 transform 一起左移
+        //（已在 home-archive.css 交给 .pub-rail-viewport 裁），停留段只会制造
+        // 一段画面静止的空滚，故撤回到 V2.4.42 已验证的公式。
         stage.style.height = distance > 4 ? `${window.innerHeight + distance}px` : '';
         stage.dataset.distance = String(distance);
+        // V2.5.0：数据变少 / 视口变化时旧的横向位移必须清掉，否则卡片会停在
+        // 新进度算不出的偏移上（这是「横滚偶尔卡住」的一个真实来源）。
+        if (distance <= 4) rail.style.transform = '';
       }
     };
     const paintStages = () => {
       for (const { stage, rail } of stageWidths) {
         const distance = Number(stage.dataset.distance ?? 0);
-        if (distance <= 4) continue;
+        const bar = stage.querySelector<HTMLElement>('[data-rail-progress]');
+        const label = stage.querySelector<HTMLElement>('[data-rail-percent]');
+        if (distance <= 4) {
+          rail.classList.remove('is-rail-end');
+          if (bar) bar.style.transform = 'scaleX(0)';
+          if (label) label.textContent = '00%';
+          continue;
+        }
         const rect = stage.getBoundingClientRect();
         const total = stage.offsetHeight - window.innerHeight;
-        if (total <= 0) continue;
-        const progress = Math.min(1, Math.max(0, -rect.top / total));
+        if (total <= 0) {
+          // 窄屏媒体查询把舞台高度放开了：退回原生横滑，不能留着旧位移
+          rail.style.transform = '';
+          rail.classList.remove('is-rail-end');
+          if (bar) bar.style.transform = 'scaleX(0)';
+          if (label) label.textContent = '00%';
+          continue;
+        }
+        // stage 高度 = 一屏 + distance，total 就是可滚动的横向距离；
+        // 进度到 1 时最后一张卡片正好完整停在视口内。
+        const progress = Math.min(1, Math.max(0, -rect.top / Math.max(1, total)));
         rail.style.transform = `translate3d(${(-progress * distance).toFixed(2)}px, 0, 0)`;
+        // V2.5.5：轨道右侧 6% 渐隐是「还有内容」的提示，但滚到末端时它会把
+        // 最后一张卡片一起淡出，看起来像被裁掉、右边空一大块。进度过 90%
+        // 就撤掉渐隐，让收尾那张卡片完整停在留白里。
+        rail.classList.toggle('is-rail-end', progress > 0.9);
+        if (bar) bar.style.transform = `scaleX(${progress.toFixed(4)})`;
+        if (label) label.textContent = `${String(Math.round(progress * 100)).padStart(2, '0')}%`;
       }
     };
     if (stages.length > 0) measureStages();
@@ -421,6 +450,19 @@ export function useHomeMotion(rootRef: RefObject<HTMLDivElement | null>) {
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onStageResize, { passive: true });
+    /* V2.5.0：JS 接管后轨道 overflow-x 被关掉，触控板的横向手势原本会失效。
+       把「横向意图」换算成纵向滚动推进同一段 sticky 舞台，横划依然能翻卡片，
+       且不引入第二套坐标（不写 scrollLeft），1:1 映射不变。 */
+    const onTrackpadX = (event: WheelEvent) => {
+      const stage = stageWidths[0]?.stage;
+      if (!stage || Number(stage.dataset.distance ?? 0) <= 4) return;
+      if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+      const rect = stage.getBoundingClientRect();
+      const midline = window.innerHeight * 0.5;
+      if (rect.top > midline || rect.bottom < midline) return;
+      window.scrollBy({ top: event.deltaX, behavior: 'auto' });
+    };
+    window.addEventListener('wheel', onTrackpadX, { passive: true });
     // 成果卡片由接口返回后才有宽度：数据一到就重量一次舞台高度，否则横滚距离为 0
     let stageObserver: ResizeObserver | undefined;
     if (stageWidths.length > 0 && typeof ResizeObserver !== 'undefined') {
@@ -441,6 +483,7 @@ export function useHomeMotion(rootRef: RefObject<HTMLDivElement | null>) {
     return () => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onStageResize);
+      window.removeEventListener('wheel', onTrackpadX);
       stageObserver?.disconnect();
       if (frame) window.cancelAnimationFrame(frame);
       if (pointerFrame) window.cancelAnimationFrame(pointerFrame);

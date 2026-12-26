@@ -19,6 +19,18 @@ export function formatDate(value?: string | null): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+/**
+ * 只要时分（本地时钟）。
+ * 此前实验室公开页用 `starts_at.slice(11,16)` 直接切 ISO 串，
+ * 那是 UTC 时刻，和其它页面按本地时钟渲染的结果差一个时区偏移。
+ */
+export function formatTime(value?: string | null): string {
+  if (!value) return '待定';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '待定';
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 /** 首页首屏数字来自接口实际间数，主数据未录时不写死。 */
 export function labHeadline(overview?: PublicOverview): string {
   const total = overview?.labs.total ?? 0;

@@ -67,12 +67,9 @@ describe('限流共享存储 · 接入与降级', () => {
     expect(util).toContain('new SharedRateLimiter("register-status"');
   });
 
-  it('所有调用点都 await，没有漏网的同步 hit', () => {
-    // 漏一个 await 的后果是「拿到 Promise 对象，.allowed 恒为 undefined」，
-    // 限流直接失效，所以这里用源码扫描兜住。
-    const syncHits = auth.match(/(?<!await )(?<!\()\b\w+Limiter\.hit\(/g) ?? [];
-    expect(syncHits).toEqual([]);
-    expect(auth).toContain('await loginLimiter.hit');
+  it('非登录的 limiter 调用仍逐个 await（没有漏网的同步 hit）', () => {
+    // 漏一个 await 的后果是「拿到 Promise 对象，.allowed 恒为 undefined」，限流直接失效。
+    // 注册状态这条没做并发，必须保持裸 await；登录那几条见下方「登录提速」用例。
     expect(auth).toContain('await registrationStatusLimiter.hit');
     for (const f of ['equipment.service.ts', 'exports.service.ts', 'users.service.ts', 'ai.service.ts']) {
       const dir = f === 'equipment.service.ts' ? 'equipment'
@@ -81,6 +78,15 @@ describe('限流共享存储 · 接入与降级', () => {
       const src = read('src', 'modules', dir, f);
       expect(src).toMatch(/await \w+Limiter\.hit\(/);
     }
+  });
+
+  it('V2.6.8 登录提速：两道 hit、三只桶 reset 都在 Promise.all 内并发', () => {
+    // 登录慢的根因是限流计数多次串行 DB 往返。并发化后仍全部 await 完再判断，
+    // 安全口径不变（任一闸超阈值照挡、三只桶照清），只是把往返叠在一起。
+    expect(auth).toMatch(/await Promise\.all\(\[[^;]*?loginLimiter\.hit[\s\S]*?accountLoginLimiter\.hit[^;]*?\]\)/);
+    expect(auth).toMatch(/await Promise\.all\(\[[^;]*?loginLimiter\.reset[\s\S]*?accountLoginLimiter\.reset[\s\S]*?globalAuthLimiter\.reset[\s\S]*?touchLogin[\s\S]*?\]\)/);
+    // 中间件两道闸同样并发
+    expect(middleware).toMatch(/const \[ipGate, perCred\] = await Promise\.all\(\[ipHit, credHit\]\)/);
   });
 
   it('DB 不可用 / 超时降级回内存，且日志节流', () => {
@@ -120,10 +126,12 @@ describe('限流共享存储 · 接入与降级', () => {
   });
 
   it('登录成功后清掉中间件记的凭据桶（否则正常登录会自锁）', () => {
-    expect(auth).toContain('await globalAuthLimiter.reset(');
+    expect(auth).toContain('globalAuthLimiter.reset(');
     expect(auth).toContain('authCredentialKey(`principal:${dto.principal.trim().toLowerCase()}`)');
     // 必须用原始请求体拼 key，与中间件一致；用规范化后的 principal 会清错桶
     expect(auth).toContain('dto.principal.trim().toLowerCase()');
+    // touchLogin 也在这批并发里，不再是串行的一步
+    expect(auth).toMatch(/Promise\.all\(\[[^;]*?this\.repo\.touchLogin/);
   });
 });
 
@@ -169,15 +177,23 @@ describe('限流共享存储 · 行为', () => {
   });
 
   it('reset 会同时清掉共享表与内存兜底', async () => {
-    const db = {
-      $queryRaw: jest.fn().mockResolvedValue([{ hits: 1, retry_after: 60 }]),
-      $executeRaw: jest.fn().mockResolvedValue(1),
-    };
-    attachRateLimitDb(db as unknown as PrismaService);
-    const limiter = new SharedRateLimiter('test-reset', 60_000, 5);
-    await limiter.hit('k');
-    await limiter.reset('k');
-    expect(db.$executeRaw).toHaveBeenCalledTimes(1);
+    // hit() 有 1% 概率顺手跑一次过期行清理（cleanup），那也会调 $executeRaw。
+    // 不钉住 Math.random 的话，这条断言有 1% 概率把清理调用算进来而偶发失败。
+    // 这里只关心 reset 自己发出的那条 DELETE，随机清理与本用例无关。
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      const db = {
+        $queryRaw: jest.fn().mockResolvedValue([{ hits: 1, retry_after: 60 }]),
+        $executeRaw: jest.fn().mockResolvedValue(1),
+      };
+      attachRateLimitDb(db as unknown as PrismaService);
+      const limiter = new SharedRateLimiter('test-reset', 60_000, 5);
+      await limiter.hit('k');
+      await limiter.reset('k');
+      expect(db.$executeRaw).toHaveBeenCalledTimes(1);
+    } finally {
+      randomSpy.mockRestore();
+    }
   });
 
   it('内存实现本身仍可用（降级路径的基础）', () => {

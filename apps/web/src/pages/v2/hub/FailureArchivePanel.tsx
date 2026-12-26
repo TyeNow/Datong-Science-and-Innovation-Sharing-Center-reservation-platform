@@ -355,7 +355,7 @@ export function FailureArchivePanel() {
                             percent={b.rate}
                             format={() => `${b.count} 条`}
                             size="small"
-                            strokeColor={b.key === 'safety' ? '#cf1322' : undefined}
+                            strokeColor={b.key === 'safety' ? 'var(--rp-danger)' : undefined}
                           />
                         </div>
                       </Tooltip>
@@ -368,7 +368,7 @@ export function FailureArchivePanel() {
 
             {sum && sum.open_items.length > 0 ? (
               <div style={{ marginTop: 12 }}>
-                <div style={{ fontSize: 12, color: '#5b6b7a', marginBottom: 6 }}>
+                <div style={{ fontSize: 12, color: 'var(--rp-muted)', marginBottom: 6 }}>
                   待复盘清单（{sum.open_items.length} 条）
                 </div>
                 {sum.open_items.slice(0, 6).map((o) => (

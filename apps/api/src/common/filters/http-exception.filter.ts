@@ -23,6 +23,8 @@ import { mapPgError } from "../errors/pg-error";
  * 现在的规则：
  * - 4xx：可以返回业务提示（这是给用户看的，不是泄漏）；
  * - 5xx：一律返回统一文案"服务器内部错误"，细节只写日志；
+ * - 例外：50302（维护模式）——管理员自己写的公告就是要给用户看的，
+ *   不属于内部信息，所以按原样透出。其余 5xx 仍然脱敏。
  * - 生产环境额外把 SQLSTATE、约束名、表名、路径从 4xx 提示里剔除。
  */
 @Catch()
@@ -37,12 +39,14 @@ export class HttpExceptionFilter implements ExceptionFilter {
       if (exception.code === 42901) res.setHeader("Retry-After", "60");
       // 5xx 的 AppError 同样可能带内部细节（例如"数据库 users 表连接失败"），
       // 与 HttpException 走同一套脱敏规则：客户端只拿统一文案，细节进日志。
+      // 例外：50302 维护模式的文案是管理员写给用户看的公告，必须透出。
+      const exposeMessage = exception.code === 50302;
       if (exception.httpStatus >= 500) {
         this.logger.error(`unhandled app error ${exception.code}: ${exception.message}`);
         res.status(exception.httpStatus).json({
           code: exception.code,
           data: {},
-          message: "服务器内部错误",
+          message: exposeMessage ? exception.message : "服务器内部错误",
         });
         return;
       }
@@ -71,8 +75,19 @@ export class HttpExceptionFilter implements ExceptionFilter {
           : (body as { message?: string | string[] }).message;
       const text = Array.isArray(message) ? message.join("; ") : message || exception.message;
       const code = status === 400 ? 40001 : status === 401 ? 40101 : status === 403 ? 40301 : status === 404 ? 40401 : 50000;
+      // NestJS 对「路由不存在」默认回 "Cannot GET /api/v1/xxx"。
+      // 脱敏后会变成半截机器话（如「Cannot GET 路径数据/0000…」），用户看不懂。
+      // 这类没有业务 message 的 404 直接给统一中文提示；真正的业务 404
+      // （Errors.notFound("成果不存在")）走 sanitize，保留人话细节。
+      const isFramework404 =
+        status === 404 && /^Cannot (?:GET|POST|PUT|PATCH|DELETE)\s/i.test(text);
       // 4xx 是给用户看的业务提示，可以返回；5xx 只给统一文案。
-      const safe = status >= 500 ? "服务器内部错误" : this.sanitize(text);
+      const safe =
+        status >= 500
+          ? "服务器内部错误"
+          : isFramework404
+            ? "请求的功能不存在"
+            : this.sanitize(text);
       if (status >= 500) {
         this.logger.error(`unhandled http ${status}: ${text}`);
       }

@@ -67,6 +67,33 @@ export const REVIEW_REASON_VALUES = [
   "其他",
 ];
 
+/** 加入候补队列（V2.9.5）：时段被占满时排队，释放后 FIFO 转正。 */
+export class CreateWaitlistDto {
+  @IsUUID()
+  lab_id!: string;
+
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  date!: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @IsUUID("4", { each: true })
+  period_ids!: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  remark?: string;
+
+  @IsOptional()
+  @IsUUID()
+  on_behalf_of_user_id?: string;
+
+  @IsUUID()
+  client_token!: string;
+}
+
 export class ReservationReviewDto {
   @IsOptional()
   @IsIn(REVIEW_REASON_VALUES)

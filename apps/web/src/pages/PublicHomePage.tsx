@@ -1,8 +1,11 @@
 import { Button } from 'antd';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { AiAssistant } from '../components/AiAssistant';
+import { ConflictCalendarLauncher } from '../components/ConflictCalendarLauncher';
+import { DeveloperCredit } from '../components/DeveloperCredit';
 import { GlitchLine } from '../components/GlitchLine';
 import { HomeThemeToggle, type HomeTheme } from '../components/HomeThemeToggle';
+import { HeroIntro } from '../components/HeroIntro';
 import { WavyLines } from '../components/WavyLines';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -126,11 +129,14 @@ export function PublicHomePage() {
   const [floor, setFloor] = useState<string>('1');
 
   // V2.4.42 主题：类名只在 .pub 根节点上切换，不污染全局（后台 / 登录页不受影响）
+  // V2.5.9：切换入口移到底部页脚，拨杆本身仍调用同一份 applyDocumentTheme。
   const applyTheme = useCallback((theme: HomeTheme) => {
     const root = rootRef.current;
     if (!root) return;
     root.dataset.theme = theme;
     root.classList.toggle('is-light', theme === 'light');
+    // 工作台外壳不读 .pub 节点，靠 <html> 上的同一枚类名吃到同一套纸色
+    document.documentElement.classList.toggle('is-light', theme === 'light');
   }, []);
 
   useHomeMotion(rootRef);
@@ -153,7 +159,7 @@ export function PublicHomePage() {
   }, []);
 
   // 楼层分组：只统计真实存在的楼层，顺序按 1→5→其他
-  const labItems: LabItem[] = data?.labs.items ?? [];
+  const labItems: LabItem[] = data?.labs?.items ?? [];
   const floorGroups = Object.keys(FLOOR_META)
     .map((key) => ({
       key,
@@ -180,8 +186,8 @@ export function PublicHomePage() {
 
   return (
     <div className="pub" ref={rootRef}>
-      {/* 开场幕布：与首屏同色，字符起立后向上掀起；reduce 下直接不渲染动画 */}
-      <div className="pub-curtain" aria-hidden="true" />
+      {/* V2.6.0 开屏：吉祥物线条勾勒 → 散开 → 首屏浮起；reduce 下不渲染 */}
+      <HeroIntro />
       {/* 指针跟随光斑：两颗不同阻尼的圆点，形成轻微的轨迹拖尾 */}
       <div className="pub-cursor" aria-hidden="true">
         <span className="pub-cursor-dot" />
@@ -215,18 +221,18 @@ export function PublicHomePage() {
               <span className="pub-user">
                 {ROLE_LABEL[user.role] ?? '用户'} {user.name}
               </span>
+              <ConflictCalendarLauncher variant="ghost" onRequireLogin={() => nav('/login')} />
               <Button type="primary" className="touch" onClick={() => nav(homePath(user.role, false))}>
                 进入工作台
               </Button>
-              <HomeThemeToggle onChange={applyTheme} />
             </div>
           ) : (
-            <>
+            <div className="pub-actions">
+              <ConflictCalendarLauncher variant="ghost" onRequireLogin={() => nav('/login')} />
               <Button type="primary" className="touch" onClick={() => nav('/login')}>
                 一键登录
               </Button>
-              <HomeThemeToggle onChange={applyTheme} />
-            </>
+            </div>
           )}
         </div>
       </header>
@@ -237,8 +243,21 @@ export function PublicHomePage() {
 
       <main id="pub-main" className="pub-main">
         <section className="pub-intro">
+          {/* V2.5.0 蓝晒档案：左缘刻度尺 + 机打档案头，与坐标网格同属记录纸语汇 */}
+          <span className="pub-archive-ruler" aria-hidden="true" />
+          <div className="pub-archive-meta" aria-hidden="true">
+            <span>ARCHIVE / NO.20 · 1930 — <b>DATONG SCI-TECH</b></span>
+            <span>SHEET 01 / 05 · LAB · SHARE · CREATE</span>
+          </div>
           {/* V2.4.42 首屏波纹线条：指针划过会鼓起波纹再自行平息 */}
           <WavyLines />
+          {/* V2.5.6：网盘主文件夹的校门线稿 → 透明底纯线条遮罩，落在首屏右半边。
+              mask 让白底彻底消失，线条颜色随亮暗主题切换，不再有白块图片。 */}
+          <div className="pub-intro-gate" aria-hidden="true">
+            <span className="pub-gate-sheet" />
+            <span className="pub-gate-caption">GATE ELEVATION / 1930 · CHENGDU NO.20 MIDDLE SCHOOL</span>
+            <span className="pub-gate-rule" />
+          </div>
           {/* 纯装饰几何层：不进可访问性树，不加载任何图片 */}
           <div className="pub-stage-art" aria-hidden="true">
             <span className="pub-art-glow" />
@@ -246,18 +265,19 @@ export function PublicHomePage() {
             <span className="pub-art-ring pub-art-ring--inner" />
             <span className="pub-art-line" />
           </div>
-          <p className="pub-eyebrow">成都市第二十中学校 · 高中教育技术保障中心</p>
+          <p className="pub-eyebrow pub-hero-rise" style={{ '--rise': 0 } as CSSProperties}>成都市第二十中学校 · 高中教育技术保障中心</p>
           <SplitTitle />
           <GlitchLine text="LAB · SHARE · CREATE" />
           <p>{data?.center.description ?? '面向本校高中学生开放实验室预约、开放实验课程与成果分享。'}</p>
           <p className="pub-intro-line">{labHeadline(data ?? undefined)}</p>
+
           <div className="pub-heritage" aria-label="成都市第二十中学校沿革">
             <span className="pub-heritage-year">1930</span>
             <span className="pub-heritage-rule" aria-hidden="true" />
             <span className="pub-heritage-motto">天下大同 · 人人为公</span>
             <span className="pub-heritage-en">CHENGDU NO.20 MIDDLE SCHOOL</span>
           </div>
-          <div className="pub-intro-actions">
+          <div className="pub-intro-actions pub-hero-rise" style={{ '--rise': 1 } as CSSProperties}>
             <MagneticCta label="看看成果" target="pub-showcases" variant="primary" />
             <MagneticCta label="实验室一览" target="pub-labs" variant="ghost" />
           </div>
@@ -332,6 +352,14 @@ export function PublicHomePage() {
                     );
                   })}
                 </div>
+                {/* V2.5.0 横滚进度刻度：把「这一段在横向走」明确显示出来 */}
+                <div className="pub-rail-progress" aria-hidden="true">
+                  <span data-rail-progress />
+                </div>
+                <div className="pub-rail-progress-label" aria-hidden="true">
+                  <span>成果档案</span>
+                  <span data-rail-percent>00%</span>
+                </div>
               </div>
             </div>
           )}
@@ -362,7 +390,7 @@ export function PublicHomePage() {
               实验室涉及危化品等安全隐患，具体隐患以各房间标注为准；须在教师或实验员指导下按规程使用，未经许可请勿擅自进入或操作器材。
             </p>
           </div>
-          {data && data.labs.items.length === 0 ? (
+          {data?.labs && data.labs.items.length === 0 ? (
             <div className="pub-empty">
               <ExperimentOutlined />
               <p>实验室信息录入中</p>
@@ -387,59 +415,7 @@ export function PublicHomePage() {
           )}
         </section>
 
-        <section id="pub-steps" className="pub-section" data-reveal>
-          <div className="pub-section-head">
-            <h2>如何预约</h2>
-            <span className="meta">四步完成</span>
-          </div>
-          <ol className="pub-steps">
-            {STEPS.map((step, i) => (
-              <li key={step.no} style={{ '--i': i } as CSSProperties}>
-                <span className="mono pub-step-no">{step.no}</span>
-                <h3>{step.title}</h3>
-                <p>{step.text}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        <section className="pub-section" data-reveal>
-          <div className="pub-section-head">
-            <h2>开展情况</h2>
-            <span className="meta">由系统实际记录自动更新</span>
-          </div>
-          <div className="pub-stats">
-            <div>
-              <strong data-count={data && data.activity_total > 0 ? data.activity_total : undefined}>
-                {data && data.activity_total > 0 ? data.activity_total : '—'}
-              </strong>
-              <span>已开展活动</span>
-            </div>
-            <div>
-              <strong data-count={data && (data.labs.open_total ?? 0) > 0 ? data.labs.open_total : undefined}>
-                {data && (data.labs.open_total ?? 0) > 0 ? data.labs.open_total : '—'}
-              </strong>
-              <span>开放实验室</span>
-            </div>
-            <div>
-              <strong
-                data-count={
-                  data && data.courses_upcoming.length > 0 ? data.courses_upcoming.length : undefined
-                }
-              >
-                {data && data.courses_upcoming.length > 0 ? data.courses_upcoming.length : '—'}
-              </strong>
-              <span>
-                <ExperimentOutlined /> 在招开放课
-              </span>
-            </div>
-          </div>
-          {data && data.activity_total === 0 && (data.labs.open_total ?? 0) === 0 ? (
-            <p className="meta">统计从首次实验室开放与活动完成后开始累计。</p>
-          ) : null}
-        </section>
-
-        {/* ③ 开放课程：按新优先级落在最后 */}
+        {/* V2.7.11：近期可报名移到透视组之前、实验室之后。 */}
         <section id="pub-courses" className="pub-section" data-reveal>
           <div className="pub-section-head">
             <h2>近期可报名</h2>
@@ -475,6 +451,109 @@ export function PublicHomePage() {
             </div>
           )}
         </section>
+
+        {/* V2.6.0 · 简介 + 如何预约合并为一段连续透视场景
+            共用一块 640px 的 3D 舞台：纸面从简介一路延伸到四步，背后四层
+            「预约」由远及近放大，越往下读越像走进长廊。整段只挂一个滚动动画。 */}
+        <section id="pub-about" className="pub-section pub-chamber" data-reveal>
+          <div className="pub-chamber-scene" aria-hidden="true">
+            <div className="pub-chamber-stage">
+              {/* V2.6.2 · 长廊里的线：消失点放射线 + 竖向分栏格。
+                  此前这一段只有四层大字与一块纸面，没有「线」，
+                  透视感就只剩字号变化。现在补上两层线：
+                    · pub-chamber-rays：从消失点（50% 46%）向四周发散的细线
+                    · pub-chamber-cols：竖向分栏格，纸面遮住中段，两侧露出
+                  两层都跟着舞台一起被 rotateY，纵深感来自同一套 3D 变换。 */}
+              <span className="pub-chamber-rays" />
+              <span className="pub-chamber-cols" />
+              <div className="pub-chamber-lane">
+                {['预约', '预约', '预约', '预约'].map((word, i) => (
+                  <span className="pub-chamber-word" key={i} style={{ '--r': i } as CSSProperties}>
+                    {word}
+                  </span>
+                ))}
+              </div>
+              <span className="pub-chamber-sheet">
+                {/* 纸面底纹层：纸色本来就是半透明的，没有底纹时字从纸后面「透」出来
+                    （opacity 参与层叠，而不是被纸挡住）。这层壁纸负责挡住字、只留边缘露头。 */}
+                <span className="pub-chamber-paper" />
+              </span>
+            </div>
+          </div>
+
+          <div className="pub-chamber-body">
+            <div className="pub-chamber-about">
+              <p className="pub-chamber-tag">ABOUT / 简介</p>
+              <div className="pub-about-body">
+                <p>成都市第二十中学校创办于 1930 年，前身是私立大同中学。把实验室、机房与创客空间放进同一张预约表，是这所学校近几年才做的事。</p>
+                <p>大同科创共享中心不是另一套选课系统。学生用班级加姓名就能申请，实验员按节次审核，同一间房同一时段只可能被一笔有效预约占用。课题申报、实验记录、失败复盘与成果展示跟着学生走，留下的是过程，不只是一个分数。</p>
+                <p>系统由高中教育技术保障中心维护，面向本校高中师生开放。公开首页只放可以公开的内容；涉及未成年人的照片与姓名，需监护人授权后才会展示。</p>
+              </div>
+              <div className="pub-about-facts" aria-label="平台概况">
+                <div><strong>1930</strong><span>建校年份</span></div>
+                <div><strong>{data?.labs?.open_total ?? '—'}</strong><span>开放实验室</span></div>
+                <div><strong>2</strong><span>工作日审核时限</span></div>
+              </div>
+            </div>
+
+            <div id="pub-steps" className="pub-chamber-work">
+              <p className="pub-chamber-tag">WORK / 如何预约</p>
+              <div className="pub-chamber-head">
+                <h2>四步完成一次预约</h2>
+                <span className="pub-chamber-note">审核时限 2 个工作日 · 同一时段一间房只认一笔有效预约</span>
+              </div>
+              <ol className="pub-steps">
+                {STEPS.map((step, i) => (
+                  <li key={step.no} style={{ '--i': i } as CSSProperties}>
+                    <span className="mono pub-step-no">
+                      #dtkc-{String(i + 1).padStart(4, '0')}/0{STEPS.length}
+                    </span>
+                    <h3>{step.title}</h3>
+                    <p>{step.text}</p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+
+        {/* V2.7.11：开展情况（含「已开展活动」）归入透视组，与简介 / 预约同一场景。 */}
+        <section className="pub-section pub-record" data-reveal>
+          <div className="pub-section-head">
+            <h2>开展情况</h2>
+            <span className="meta">由系统实际记录自动更新</span>
+          </div>
+          <div className="pub-stats">
+            <div>
+              <strong data-count={data && data.activity_total > 0 ? data.activity_total : undefined}>
+                {data && data.activity_total > 0 ? data.activity_total : '—'}
+              </strong>
+              <span>已开展活动</span>
+            </div>
+            <div>
+              <strong data-count={data && (data.labs.open_total ?? 0) > 0 ? data.labs.open_total : undefined}>
+                {data && (data.labs.open_total ?? 0) > 0 ? data.labs.open_total : '—'}
+              </strong>
+              <span>开放实验室</span>
+            </div>
+            <div>
+              <strong
+                data-count={
+                  data && data.courses_upcoming.length > 0 ? data.courses_upcoming.length : undefined
+                }
+              >
+                {data && data.courses_upcoming.length > 0 ? data.courses_upcoming.length : '—'}
+              </strong>
+              <span>
+                <ExperimentOutlined /> 在招开放课
+              </span>
+            </div>
+          </div>
+          {data && data.activity_total === 0 && (data.labs.open_total ?? 0) === 0 ? (
+            <p className="meta">统计从首次实验室开放与活动完成后开始累计。</p>
+          ) : null}
+        </section>
+        </section>
+
       </main>
 
       <footer className="pub-footer" data-reveal>
@@ -527,9 +606,10 @@ export function PublicHomePage() {
         </div>
         <div className="pub-footer-bottom">
           <span>Copyright © 成都市第二十中学校</span>
-          <span className="footer-dev">
-            开发者 <strong>TyeNow</strong>
-          </span>
+          <div className="pub-footer-foot-right">
+            <HomeThemeToggle onChange={applyTheme} />
+            <DeveloperCredit />
+          </div>
         </div>
       </footer>
       <AiAssistant />
@@ -538,17 +618,80 @@ export function PublicHomePage() {
 }
 
 /**
- * 首屏大标题：按字符拆成带 --i 的 span，由 home-motion.css 做行遮罩内升起。
- * 屏幕阅读器读 h1 的 aria-label，避免逐字朗读；字符层不进可访问性树。
+ * V2.5.5 首屏主标题：八个字改成「鼠标放上去故障、移开复原」。
+ *
+ * 旧的逐字升起入场、单字 hover 起跳全部由 home-archive.css 关掉，字符现在
+ * 只承担一件事：把指针到每个字的距离换算成局部故障强度 --gx，交给 CSS 做
+ * 水平切片错位（TARE 页脚那种像素阶梯）。先批量读布局再批量写变量，避免
+ * pointermove 高频下 8 次「写→读」引起的强制同步重排。
+ *
+ * 屏幕阅读器读 h1 的 aria-label，字符层与两个切片副本都不进可访问性树。
  */
 function SplitTitle() {
+  const ref = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const chars = Array.from(el.querySelectorAll<HTMLElement>('.pub-char'));
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let alive = true;
+    let burstTimer = 0;
+    let offTimer = 0;
+
+    const onMove = (event: PointerEvent) => {
+      // 先批量读布局、再批量写变量：8 次「写→读」会在高频 pointermove 下
+      // 触发强制同步重排，反过来把故障效果拖成逐字卡顿。
+      const rects = chars.map((c) => c.getBoundingClientRect());
+      rects.forEach((r, i) => {
+        const dx = Math.max(0, r.left - event.clientX, event.clientX - r.right);
+        const dy = Math.max(0, r.top - event.clientY, event.clientY - r.bottom);
+        const near = Math.max(0, 1 - Math.hypot(dx, dy) / 210);
+        // 指针一进标题，八个字就整体进入故障（基础 42%）；离指针越近切片越碎。
+        // 这样「鼠标放上去」是整行故障，而不是只有一两个字孤零零地抖。
+        const strength = 0.42 + near * 0.58;
+        chars[i].style.setProperty('--gx', `${(strength * 20).toFixed(1)}px`);
+        chars[i].style.setProperty('--ga', strength.toFixed(3));
+      });
+    };
+    const onLeave = () => {
+      for (const c of chars) {
+        c.style.setProperty('--gx', '0px');
+        c.style.setProperty('--ga', '0');
+      }
+    };
+    el.addEventListener('pointermove', onMove, { passive: true });
+    el.addEventListener('pointerleave', onLeave);
+
+    /* V2.5.6：三篇教程里的 glitch 都是纯 CSS 自动循环，不依赖交互。这里按
+       同一节奏做低频爆发，让「动画即可」也成立；hover 仍是即时加剧的响应
+       动作，移开照常复原。低频 + 短促，不让整行一直抖。 */
+    const fire = () => {
+      if (!alive) return;
+      el.classList.add('is-glitching');
+      offTimer = window.setTimeout(() => el.classList.remove('is-glitching'), 620);
+      burstTimer = window.setTimeout(fire, 4800 + Math.random() * 3600);
+    };
+    if (!reduce) burstTimer = window.setTimeout(fire, 1500);
+
+    return () => {
+      alive = false;
+      window.clearTimeout(burstTimer);
+      window.clearTimeout(offTimer);
+      el.classList.remove('is-glitching');
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerleave', onLeave);
+    };
+  }, []);
+
   return (
-    <h1 className="pub-title" data-split-title aria-label="大同科创 共享中心">
+    <h1 className="pub-title" ref={ref} data-split-title aria-label="大同科创 共享中心">
       {(['大同科创', '共享中心'] as const).map((line, lineIndex) => (
         <span className="pub-title-line" key={line} aria-hidden="true">
           {Array.from(line).map((char, i) => (
             <span
               className="pub-char"
+              data-char={char}
               key={`${lineIndex}-${i}`}
               style={{ '--i': lineIndex * 4 + i } as CSSProperties}
             >

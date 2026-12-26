@@ -7,14 +7,19 @@ import {
   AdminCancelDto,
   BatchReviewDto,
   CreateReservationDto,
+  CreateWaitlistDto,
   ReservationReviewDto,
   UpdateRemarkDto,
 } from "./dto/reservation.dto";
 import { ReservationsService } from "./reservations.service";
+import { ReservationWaitlistService } from "./reservation-waitlist.service";
 
 @Controller("reservations")
 export class ReservationsController {
-  constructor(private readonly service: ReservationsService) {}
+  constructor(
+    private readonly service: ReservationsService,
+    private readonly waitlist: ReservationWaitlistService,
+  ) {}
 
   @Get()
   list(@CurrentUser() user: AuthUser, @Query() query: Record<string, string | undefined>) {
@@ -45,6 +50,24 @@ export class ReservationsController {
   @Roles("admin", "teacher")
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateReservationDto) {
     return this.service.create(user, dto);
+  }
+
+  // ---- 候补/排队（V2.9.5）：静态路由必须在 :id 之前，否则被路径参数吞掉 ----
+
+  @Get("waitlist")
+  waitlistList(@CurrentUser() user: AuthUser, @Query() query: Record<string, string | undefined>) {
+    return this.waitlist.list(user, query);
+  }
+
+  @Post("waitlist")
+  @Roles("admin", "teacher")
+  waitlistJoin(@CurrentUser() user: AuthUser, @Body() dto: CreateWaitlistDto) {
+    return this.waitlist.join(user, dto);
+  }
+
+  @Post("waitlist/:id/cancel")
+  waitlistCancel(@CurrentUser() user: AuthUser, @Param("id") id: string) {
+    return this.waitlist.cancel(user, id);
   }
 
   @Get(":id")

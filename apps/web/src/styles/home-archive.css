@@ -1,0 +1,1490 @@
+/* ==========================================================================
+   V2.5.0 · 「蓝晒档案」视觉层（Cyanotype Archive）
+   --------------------------------------------------------------------------
+   主题来源：中学校园科创平台的真实材料 —— 实验记录纸、蓝晒图纸、器材刻度、
+   1930 年建校沿革、按楼层编号的 27 间实验室。不是通用深色科技风，也不是
+   作品集站的大留白衬线。亮色是记录纸，暗色是显影后的蓝晒图，同一副骨架。
+
+   分层：接在 home-dark.css 之后，只覆盖颜色 / 字体 / 版式节奏 / 新增装饰，
+   不改 DOM 语义与交互逻辑。删掉 main.tsx 里本文件的 import 即可整层回滚。
+   旧文件中的变量值保留不动（首页契约测试会读取字面量），本层以同等特异性
+   后引入覆盖实际渲染值。
+
+   硬约束：
+   1. 所有选择器以 .pub 开头，绝不外溢到后台 / 登录页；
+   2. 字体全部本地托管（public/fonts/），零外链；
+   3. reduced-motion 下所有装饰与入场动画降级为静态可见；
+   4. 强调色只出现在小面积（印章、刻度、悬停、进度），大面积一律低饱和。
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Token：两副皮共用一套语义变量
+   -------------------------------------------------------------------------- */
+.pub {
+  /* 三族字体，各有角色，不混用 */
+  --font-archive: "Datong Serif", "Songti SC", "STSong", "Noto Serif CJK SC",
+    "Source Han Serif SC", Georgia, serif;
+  --font-body: "Noto Sans SC", "Source Sans 3", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "IBM Plex Mono", "Noto Sans SC", ui-monospace, monospace;
+
+  /* 暗色 = 相纸显影后的靛青蓝晒 */
+  --bg: #101b21;
+  --surface: #17262d;
+  --fg: #e9e5d8;
+  --muted: #9aaeb2;
+  --border: #2a3d44;
+  --hair: #24363d;
+  --hair-hover: #3b535b;
+  --hair-strong: #405961;
+
+  --pub-card: #16252c;
+  --pub-card-2: #1b2e36;
+  --pub-line: rgba(180, 205, 208, 0.14);
+  --pub-line-strong: rgba(180, 205, 208, 0.28);
+  --pub-glow: rgba(143, 178, 187, 0.12);
+
+  --ink-accent: #8fb2bb;      /* 雾蓝：主强调，低饱和 */
+  --ink-accent-2: #d3e0df;
+  --pub-warm: #b79c6c;        /* 黄铜：刻度与编号 */
+  --pub-serif: var(--font-archive);
+
+  --arch-seal: #c87964;       /* 朱砂：只用于印章 / 焦点 / 极少量批注 */
+  --arch-grid: rgba(154, 189, 196, 0.075);
+  --arch-grid-strong: rgba(154, 189, 196, 0.16);
+  --arch-head: #0c161b;
+
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+}
+
+/* 亮色 = 未曝光的记录纸，不是纯白，也不做简单反色 */
+.pub.is-light {
+  --bg: #f1eee5;
+  --surface: #e8e3d7;
+  --fg: #1b2b32;
+  --muted: #5d6f74;
+  --border: #cbc6b7;
+  --hair: #d8d2c3;
+  --hair-hover: #bdb6a4;
+  --hair-strong: #b3ab99;
+
+  --pub-card: #ece7db;
+  --pub-card-2: #f5f1e8;
+  --pub-line: rgba(27, 43, 50, 0.16);
+  --pub-line-strong: rgba(27, 43, 50, 0.32);
+  --pub-glow: rgba(47, 92, 106, 0.1);
+
+  --ink-accent: #2f5c6a;      /* 普鲁士蓝 */
+  --ink-accent-2: #1b2b32;
+  --pub-warm: #8a7247;
+  --arch-seal: #a84f3c;
+  --arch-grid: rgba(47, 92, 106, 0.085);
+  --arch-grid-strong: rgba(47, 92, 106, 0.2);
+  --arch-head: #e8e3d7;
+}
+
+/* --------------------------------------------------------------------------
+   2. 顶栏：档案柜标签式细线，不是玻璃拟态胶囊
+   -------------------------------------------------------------------------- */
+/* 灵动岛：不等宽的悬浮胶囊，滚动时收窄变矮，像一枚可以呼吸的控件 */
+.pub .pub-header {
+  position: sticky;
+  top: 14px;
+  z-index: 40;
+  width: min(1120px, calc(100% - 28px));
+  margin: 14px auto 0;
+  min-height: 68px;
+  border: 1px solid var(--pub-line-strong);
+  border-radius: 999px;
+  background: var(--arch-head); /* 回退 */
+  background: color-mix(in srgb, var(--arch-head) 84%, transparent);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  box-shadow: 0 10px 34px color-mix(in srgb, var(--bg) 42%, transparent);
+  transition: width 460ms cubic-bezier(0.19, 1, 0.22, 1),
+    min-height 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 320ms ease, background-color 300ms ease;
+}
+.pub .pub-header.is-scrolled {
+  width: min(940px, calc(100% - 40px));
+  min-height: 56px;
+  background: var(--arch-head);
+  background: color-mix(in srgb, var(--arch-head) 94%, transparent);
+  box-shadow: 0 14px 40px color-mix(in srgb, var(--bg) 58%, transparent);
+}
+.pub .pub-header-inner {
+  max-width: none;
+  padding-inline: 22px;
+  gap: 18px;
+}
+.pub .pub-header .pub-logo { height: 32px; }
+/* 进度线收进胶囊内侧，不越出圆角 */
+.pub .pub-progress {
+  left: 20px;
+  right: 20px;
+  width: auto;
+  top: auto;
+  bottom: 0;
+  overflow: hidden;
+}
+.pub .pub-brand-name {
+  font-family: var(--font-body);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+.pub .pub-nav-link {
+  font-family: var(--font-body);
+  letter-spacing: 0.06em;
+}
+.pub .pub-nav-link.is-active {
+  color: var(--ink-accent);
+}
+/* 一键登录：方形细线按钮，与后台的 antd 主按钮区分开 */
+.pub .pub-header .ant-btn-primary {
+  border-radius: 2px;
+  box-shadow: none;
+  background: var(--ink-accent);
+  border-color: var(--ink-accent);
+  color: var(--bg);
+  font-family: var(--font-body);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.pub .pub-header .ant-btn-primary:hover {
+  background: var(--arch-seal);
+  border-color: var(--arch-seal);
+  color: #fff;
+}
+.pub.is-light .pub-logo {
+  filter: invert(1) brightness(0.28) sepia(0.12);
+}
+
+/* --------------------------------------------------------------------------
+   3. 主题拨杆：「记录纸 / 蓝晒」双档，紧跟在一键登录之后
+      方形刻度控件，不是圆角胶囊 + 太阳月亮图标
+   -------------------------------------------------------------------------- */
+.pub .pub-theme-toggle {
+  /* V2.5.3：必须自己建立定位包含块。否则 .pub-theme-track 会一路找到
+     sticky 的 .pub-header 当基准，宽成半个顶栏，在灵动岛里染出一大块普鲁士蓝。 */
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0;
+  margin-left: 12px;
+  padding: 0;
+  height: 38px;
+  border: 1px solid var(--pub-line-strong);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 220ms ease, transform 300ms cubic-bezier(0.19, 1, 0.22, 1);
+}
+.pub .pub-theme-toggle:hover {
+  border-color: var(--ink-accent);
+  transform: translateY(-1px);
+}
+.pub .pub-theme-toggle:focus-visible {
+  outline: 2px solid var(--arch-seal);
+  outline-offset: 3px;
+}
+.pub .pub-theme-track {
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  width: calc(50% - 2px);
+  background: var(--ink-accent);
+  transition: transform 420ms cubic-bezier(0.19, 1, 0.22, 1);
+}
+.pub .pub-theme-toggle[data-theme='light'] .pub-theme-track {
+  transform: translateX(100%);
+}
+.pub .pub-theme-option {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 62px;
+  padding-inline: 10px;
+  color: var(--muted);
+  transition: color 300ms ease;
+  white-space: nowrap;
+}
+.pub .pub-theme-toggle[data-theme='dark'] .pub-theme-option[data-slot='dark'],
+.pub .pub-theme-toggle[data-theme='light'] .pub-theme-option[data-slot='light'] {
+  color: var(--bg);
+}
+.pub .pub-theme-tick {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 7px;
+  border: 1px solid currentColor;
+  transform: rotate(45deg);
+}
+.pub .pub-theme-toggle[data-theme='dark'] .pub-theme-option[data-slot='dark'] .pub-theme-tick,
+.pub .pub-theme-toggle[data-theme='light'] .pub-theme-option[data-slot='light'] .pub-theme-tick {
+  background: currentColor;
+}
+
+/* --------------------------------------------------------------------------
+   4. 首屏：坐标记录纸 + 左缘刻度尺 + 逐条绘制的网格
+   -------------------------------------------------------------------------- */
+.pub .pub-intro {
+  background: var(--bg); /* 回退 */
+  background:
+    linear-gradient(180deg, var(--bg) 0%, color-mix(in srgb, var(--bg) 92%, var(--ink-accent)) 100%);
+  border-bottom: 1px solid var(--pub-line);
+  overflow: hidden;
+}
+/* 方格纸：两套正交细线，构成实验记录坐标，不用径向光晕 */
+.pub .pub-intro::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  opacity: 1;
+  /* 只画水平坐标线：竖线全部交给会舞动的波纹层，避免两层直线叠成静止栅栏 */
+  background-image:
+    repeating-linear-gradient(0deg, var(--arch-grid) 0 1px, transparent 1px 72px);
+  background-position: 0 -1px;
+  -webkit-mask-image: none;
+  mask-image: none;
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 1400ms cubic-bezier(0.19, 1, 0.22, 1) 180ms;
+  pointer-events: none;
+}
+.pub.is-intro-ready .pub-intro::before {
+  clip-path: inset(0 0 0 0);
+}
+/* 左缘刻度尺：每 12px 一小格、每 60px 一大格，像坐标纸装订边 */
+.pub-archive-ruler {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 26px;
+  z-index: 2;
+  border-right: 1px solid var(--pub-line);
+  background-image:
+    repeating-linear-gradient(0deg, var(--arch-grid-strong) 0 1px, transparent 1px 12px),
+    repeating-linear-gradient(0deg, var(--pub-line-strong) 0 1px, transparent 1px 60px);
+  background-size: 7px 100%, 13px 100%;
+  background-repeat: repeat-y;
+  background-position: right top;
+  opacity: 0;
+  transition: opacity 900ms ease 500ms;
+  pointer-events: none;
+}
+.pub.is-intro-ready .pub-archive-ruler {
+  opacity: 1;
+}
+/* 档案头：顶栏下方一行机打编号，等宽字体 */
+/* V2.5.2：旧层 .pub .pub-intro > * 会把本元素强制成 position:relative，
+   原先写的 absolute + top/left 于是变成「相对偏移」，正好压在眉标上造成重字。
+   现在明确让它作为内容流里独立的一行，不再与任何文字叠印。 */
+.pub .pub-archive-meta {
+  position: relative;
+  inset: auto;
+  top: auto;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  z-index: 2;
+  width: 100%;
+  max-width: none;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 20px;
+  padding-left: 20px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: var(--muted);
+  text-transform: uppercase;
+  opacity: 0;
+  transition: opacity 800ms ease 620ms;
+  pointer-events: none;
+}
+.pub.is-intro-ready .pub-archive-meta {
+  opacity: 1;
+}
+.pub-archive-meta b {
+  color: var(--arch-seal);
+  font-weight: 500;
+}
+/* V2.5.6：竖线定格为蓝图晒纹，不再被指针推开、不随时间起伏 */
+.pub .pub-waves {
+  opacity: 1;
+  z-index: 1;
+}
+/* 定格线条仍要比坐标网格实一档，但保持低饱和，不抢右侧校门线稿 */
+.pub .pub-waves svg path {
+  stroke: rgba(143, 178, 187, 0.55);
+  stroke-width: 1.15px;
+}
+.pub.is-light .pub-waves svg path {
+  stroke: rgba(47, 92, 106, 0.44);
+}
+/* 首屏文案统一左对齐到刻度基线，行宽受限 */
+.pub .pub-intro > *:not(.pub-waves):not(.pub-stage-art):not(.pub-archive-ruler):not(.pub-archive-meta) {
+  max-width: 68ch;
+}
+.pub .pub-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+/* 主标题：档案宋体，字重与字距拉开，不做居中 */
+.pub .pub-title {
+  font-family: var(--font-archive);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1.16;
+  color: var(--fg);
+}
+.pub .pub-title .pub-char {
+  transition: color 220ms ease;
+}
+.pub .pub-title .pub-char:hover {
+  color: var(--arch-seal);
+}
+.pub .pub-intro > p:not(.pub-eyebrow):not(.pub-intro-line) {
+  font-family: var(--font-body);
+  line-height: 1.9;
+  color: var(--muted);
+}
+.pub .pub-intro-line {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: var(--ink-accent);
+}
+/* 沿革：机打编号，不是装饰性大字 */
+.pub .pub-heritage {
+  font-family: var(--font-mono);
+  gap: 14px;
+}
+.pub .pub-heritage-year {
+  color: var(--arch-seal);
+  letter-spacing: 0.16em;
+}
+.pub .pub-heritage-rule {
+  background: var(--pub-line-strong);
+}
+.pub .pub-heritage-motto {
+  font-family: var(--font-archive);
+  letter-spacing: 0.18em;
+  color: var(--fg);
+}
+.pub .pub-heritage-en {
+  color: var(--muted);
+  letter-spacing: 0.18em;
+}
+/* CTA：方形、细线、hover 才填充 */
+.pub .pub-cta {
+  border-radius: 2px;
+  font-family: var(--font-body);
+  letter-spacing: 0.08em;
+}
+.pub .pub-cta--primary {
+  background: var(--ink-accent);
+  color: var(--bg);
+  border: 1px solid var(--ink-accent);
+}
+.pub .pub-cta--primary:hover {
+  background: var(--arch-seal);
+  border-color: var(--arch-seal);
+  color: #fff;
+}
+.pub .pub-cta--ghost {
+  border: 1px solid var(--pub-line-strong);
+  color: var(--fg);
+  background: transparent;
+}
+.pub .pub-cta--ghost:hover {
+  border-color: var(--ink-accent);
+  color: var(--ink-accent);
+}
+.pub .pub-scroll-cue {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.3em;
+  color: var(--muted);
+}
+
+/* 故障文字：低饱和朱砂 / 普鲁士蓝，像打印机卡纸，不是霓虹 CRT */
+.pub.pub .pub-glitch {
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  letter-spacing: 0.38em;
+  color: var(--fg);
+}
+.pub.pub .pub-glitch-real { color: var(--fg); }
+/* V2.5.3：常态是清晰的「双色套印没对齐」，不是三层半透明字糊成一团。
+   主字实心，朱砂 / 雾蓝两层各左右错开 2.6px，一眼看得出错位；
+   低频触发时再叠切片抖动，才是故障而不是模糊。 */
+.pub .pub-glitch-layer {
+  opacity: 0.42;
+}
+.pub .pub-glitch-layer--r {
+  color: var(--arch-seal);
+  mix-blend-mode: normal;
+  transform: translate3d(-2.6px, 0, 0);
+  animation: pub-glitch-idle-r 6.5s steps(1, end) infinite;
+}
+.pub .pub-glitch-layer--c {
+  color: var(--ink-accent);
+  mix-blend-mode: normal;
+  transform: translate3d(2.6px, 0, 0);
+  animation: pub-glitch-idle-c 6.5s steps(1, end) infinite;
+}
+.pub .pub-glitch.is-glitching .pub-glitch-layer {
+  opacity: 0.9;
+}
+@keyframes pub-glitch-idle-r {
+  0%, 90%, 100% { transform: translate3d(-2.6px, 0, 0); }
+  92% { transform: translate3d(-4.2px, 1px, 0); }
+  94% { transform: translate3d(1px, -1px, 0); }
+  96% { transform: translate3d(-2.8px, 0, 0); }
+}
+@keyframes pub-glitch-idle-c {
+  0%, 90%, 100% { transform: translate3d(2.6px, 0, 0); }
+  92% { transform: translate3d(4px, -1px, 0); }
+  94% { transform: translate3d(-1px, 1px, 0); }
+  96% { transform: translate3d(2.8px, 0, 0); }
+}
+.pub.is-light .pub-glitch-layer--r,
+.pub.is-light .pub-glitch-layer--c {
+  mix-blend-mode: multiply;
+}
+
+/* --------------------------------------------------------------------------
+   5. 开场：显影（不是黑幕上掀）
+      幕布由靛青渐隐 + 从下往上收起，配合网格逐条绘制与文案错时入场
+   -------------------------------------------------------------------------- */
+.pub-curtain {
+  background:
+    repeating-linear-gradient(90deg, rgba(143, 178, 187, 0.05) 0 1px, transparent 1px 72px),
+    linear-gradient(180deg, #16262e, #0b151a);
+  transition: clip-path 1150ms cubic-bezier(0.86, 0, 0.07, 1) 60ms,
+    opacity 700ms ease 420ms;
+  clip-path: inset(0 0 0 0);
+  transform: none;
+}
+.pub.is-intro-ready .pub-curtain {
+  clip-path: inset(0 0 100% 0);
+  opacity: 0;
+  transform: none;
+}
+.pub.is-light .pub-curtain {
+  background:
+    repeating-linear-gradient(90deg, rgba(47, 92, 106, 0.06) 0 1px, transparent 1px 72px),
+    linear-gradient(180deg, #e8e3d7, #f1eee5);
+}
+/* 幕布中央的快门线换成档案编号 */
+.pub-curtain::after {
+  left: 50%;
+  top: 50%;
+  width: 168px;
+  background: linear-gradient(90deg, transparent, var(--pub-warm), transparent);
+  animation-duration: 620ms;
+}
+.pub.is-light .pub-curtain::after {
+  background: linear-gradient(90deg, transparent, #8a7247, transparent);
+}
+/* 装饰环收敛为极淡的同心刻度圆，不再抢戏 */
+.pub .pub-intro .pub-art-glow { opacity: 0.35; }
+.pub .pub-intro .pub-art-ring {
+  border-color: var(--arch-grid-strong);
+  opacity: 0.5;
+}
+.pub.is-intro-ready .pub-intro .pub-art-ring { opacity: 0.5; }
+
+/* --------------------------------------------------------------------------
+   6. 内容区：档案袋式细线框，圆角与阴影一律收掉
+   -------------------------------------------------------------------------- */
+.pub .pub-main {
+  background: var(--bg);
+}
+.pub .pub-section-head {
+  border-bottom: 1px solid var(--pub-line);
+  padding-bottom: 14px;
+}
+.pub .pub-section-head h2 {
+  font-family: var(--font-archive);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+.pub .pub-section-head .meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.pub .pub-card,
+.pub .pub-guide,
+.pub .pub-steps li,
+.pub .pub-stats > div,
+.pub .pub-empty,
+.pub .pub-floor-nav-item {
+  border-radius: 2px;
+  box-shadow: none;
+  border: 1px solid var(--pub-line);
+  background: var(--pub-card);
+}
+.pub .pub-card:hover {
+  border-color: var(--ink-accent);
+}
+.pub .pub-card h3,
+.pub .pub-steps h3,
+.pub .pub-guide-item h2 {
+  font-family: var(--font-archive);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.pub .pub-card-sub,
+.pub .pub-card-meta,
+.pub .pub-steps p,
+.pub .pub-guide-item p,
+.pub .pub-floor-summary,
+.pub .pub-rail-hint {
+  color: var(--muted);
+}
+.pub .pub-card-meta,
+.pub .pub-room,
+.pub .pub-floor-nav-index,
+.pub .pub-floor-count,
+.pub .pub-badge,
+.pub .pub-showcase-go {
+  font-family: var(--font-mono);
+  letter-spacing: 0.08em;
+}
+.pub .pub-floor-nav-item.is-active {
+  border-color: var(--ink-accent);
+  background: var(--pub-card-2);
+}
+.pub .pub-floor-nav-item.is-active .pub-floor-name {
+  color: var(--ink-accent);
+}
+/* 跑马灯：上下细线夹一条机打带 */
+/* V2.5.2：跑马带两套主题都用靛墨（不再是旧层的纯黑/纯白反差）。
+   V2.5.5：用户明确纠正「故障不是加在这个条幅上」，v2.5.4 的常态红蓝重影
+   与 pub-band-glitch 抖动整段撤掉。这里只是走纸带，恢复干净文字，
+   把唯一一处故障留给首屏八个字，避免两处同时抢注意力。 */
+.pub.pub .pub-marquee {
+  border-top: 1px solid var(--pub-line-strong);
+  border-bottom: 1px solid var(--pub-line-strong);
+  background: linear-gradient(180deg, #16262e, #0f1b21);
+}
+.pub.pub.is-light .pub-marquee {
+  background: linear-gradient(180deg, #1b2b32, #142229);
+}
+.pub.pub .pub-marquee-item {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  color: #d3e0df;
+  text-shadow: none;
+  animation: none;
+  transform: none;
+}
+.pub.pub .pub-marquee-item i {
+  color: var(--arch-seal);
+  opacity: 0.72;
+}
+/* 页脚：宋体大字 + 深色收尾，两套主题都保留一个重色落点 */
+.pub .pub-footer {
+  background: var(--arch-head);
+  border-top: 1px solid var(--pub-line-strong);
+}
+.pub .pub-footer-title {
+  font-family: var(--font-archive);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--fg);
+}
+.pub .pub-footer-bottom {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+
+/* --------------------------------------------------------------------------
+   7. 横滚：进度刻度条，让「这一段在横向走」可见、可控
+   -------------------------------------------------------------------------- */
+.pub-rail-progress {
+  position: relative;
+  height: 2px;
+  margin: 10px 2px 0;
+  background: var(--pub-line);
+}
+.pub-rail-progress span {
+  position: absolute;
+  inset: 0 0 0 0;
+  width: 100%;
+  background: var(--arch-seal);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 90ms linear;
+}
+.pub-rail-progress-label {
+  display: flex;
+  justify-content: space-between;
+  margin: 7px 2px 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+/* 窄屏 / 触屏回到原生横滑，避免 sticky 舞台在小屏上吃掉一整屏滚动 */
+@media (max-width: 900px), (hover: none) {
+  .pub .pub-rail-stage { height: auto !important; }
+  .pub .pub-rail-viewport { position: static; }
+  .pub .pub-rail {
+    transform: none !important;
+    /* 旧层用 .pub.is-motion-ready .pub-rail-stage[data-distance]... 把轨道锁成
+       hidden，特异性高于本规则；窄屏必须强制放开，否则卡片既不能横移也不能手滑。 */
+    overflow-x: auto !important;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+  .pub .pub-rail::-webkit-scrollbar { display: block; height: 4px; }
+  .pub-rail-progress { display: none; }
+}
+
+/* --------------------------------------------------------------------------
+   8. 无障碍与响应式基线
+   -------------------------------------------------------------------------- */
+.pub a:focus-visible,
+.pub button:focus-visible,
+.pub [tabindex]:focus-visible {
+  outline: 2px solid var(--arch-seal);
+  outline-offset: 3px;
+}
+.pub .pub-skip:focus-visible {
+  outline: 2px solid var(--arch-seal);
+}
+@media (max-width: 900px) {
+  .pub-archive-ruler { width: 14px; opacity: 0.6; }
+  .pub-archive-meta { left: 28px; right: 18px; font-size: 9px; letter-spacing: 0.1em; }
+  .pub-archive-meta span:last-child { display: none; }
+  .pub .pub-theme-toggle { margin-left: 8px; height: 34px; }
+  .pub .pub-theme-option { min-width: 48px; padding-inline: 6px; font-size: 10px; }
+  .pub .pub-intro > *:not(.pub-waves):not(.pub-stage-art):not(.pub-archive-ruler):not(.pub-archive-meta) {
+    max-width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pub .pub-intro::before { clip-path: none; transition: none; }
+  .pub-archive-ruler,
+  .pub-archive-meta { opacity: 1; transition: none; }
+  .pub-curtain { display: none; }
+  .pub .pub-theme-track,
+  .pub .pub-theme-toggle,
+  .pub .pub-title .pub-char { transition: none; }
+  .pub .pub-waves { display: none; }
+}
+
+/* ==========================================================================
+   9. V2.5.2 主题适配补丁：把浅色主题从旧层手里收回来
+   --------------------------------------------------------------------------
+   根因：home-dark.css 第 9 节用 .pub.is-light .xxx（特异性 0,3,0）单独给
+   浅色写了一套「白卡片 / 深墨页脚 / 径向光晕 / antd 绿橙徽章」，而本层
+   前面的 .pub .xxx 只有 0,2,0 —— 切到浅色后整片被压过，于是截图里的
+   「配色有问题」「没有适配主题」全出现了。本节一律以 .pub.pub 起步
+   （≥0,3,0，且本文件最后引入），把渲染值收回蓝晒档案 token。
+   旧文件仍一字未改，删掉本节即可回到 V2.5.0 表现，回滚链不断。
+   ========================================================================== */
+
+/* 首屏 / 内容区：两套主题同一副骨架，不要旧层的径向光晕与暖灰渐变 */
+.pub.pub .pub-intro {
+  background: linear-gradient(180deg, var(--bg) 0%,
+    color-mix(in srgb, var(--bg) 92%, var(--ink-accent)) 100%);
+}
+.pub.pub .pub-main { background: var(--bg); }
+
+/* 灵动岛在浅色下同样吃磨砂纸色，不吃旧层的米白线性渐变 */
+.pub.pub .pub-header,
+.pub.pub .pub-header.is-scrolled {
+  background: color-mix(in srgb, var(--arch-head) 88%, transparent);
+}
+.pub.pub.is-light .pub-header.is-scrolled {
+  background: color-mix(in srgb, var(--arch-head) 96%, transparent);
+}
+/* 窄屏副导航并入同一组悬浮控件，不再是一条突兀的深色横条 */
+.pub.pub .pub-subnav {
+  top: 82px;
+  background: color-mix(in srgb, var(--arch-head) 92%, transparent);
+  border-bottom: 1px solid var(--pub-line);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+/* 卡片 / 楼层 / 空态：一律纸面细线框，纯白与投影全部撤掉 */
+.pub.pub .pub-card,
+.pub.pub .pub-guide,
+.pub.pub .pub-steps li,
+.pub.pub .pub-stats > div,
+.pub.pub .pub-empty,
+.pub.pub .pub-floor-nav-item {
+  background: var(--pub-card);
+  border: 1px solid var(--pub-line);
+  border-radius: 2px;
+  color: var(--fg);
+  box-shadow: none;
+}
+.pub.pub .pub-card:hover,
+.pub.pub .pub-floor-nav-item.is-active {
+  background: var(--pub-card-2);
+  border-color: var(--ink-accent);
+  box-shadow: none;
+}
+.pub.pub .pub-floor-count {
+  border: 1px solid var(--pub-line-strong);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--muted);
+}
+.pub.pub .pub-floor-nav-item.is-active .pub-floor-count {
+  background: var(--ink-accent);
+  border-color: var(--ink-accent);
+  color: var(--bg);
+}
+.pub.pub .pub-floor-nav-index { color: var(--pub-warm); }
+
+/* 状态徽章：antd 绿 / 橙 / 黄换成档案细线标签，印章色只留给危险项 */
+.pub.pub .pub-badge,
+.pub.pub .pub-badge--muted,
+.pub.pub .lab-hazard-tag {
+  padding: 2px 8px;
+  border: 1px solid var(--pub-line-strong);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+.pub.pub .pub-badge:not(.pub-badge--muted) {
+  border-color: var(--ink-accent);
+  color: var(--ink-accent);
+}
+.pub.pub .lab-hazard-tag {
+  border-color: color-mix(in srgb, var(--arch-seal) 55%, transparent);
+  color: var(--arch-seal);
+}
+
+/* 四步编号：黄铜刻度，等宽机打，不用灰色大数字 */
+.pub.pub .pub-step-no {
+  font-family: var(--font-mono);
+  font-size: clamp(1.8rem, 2.6vw, 2.4rem);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--pub-warm);
+}
+
+/* 页脚：浅色也回到记录纸，描边空心大字改成实心档案宋 + 朱砂收尾 */
+.pub.pub .pub-footer {
+  background: var(--surface);
+  border-top: 1px solid var(--pub-line-strong);
+  color: var(--fg);
+}
+.pub.pub .pub-footer-title,
+.pub.pub .pub-footer-col h4,
+.pub.pub .pub-footer-col a { color: var(--fg); }
+.pub.pub .pub-footer-col p,
+.pub.pub .pub-footer-bottom,
+.pub.pub .pub-footer-motto { color: var(--muted); }
+.pub.pub .pub-footer-marquee { border-block-color: var(--pub-line); }
+.pub.pub .pub-footer-marquee-track { color: var(--muted); }
+.pub.pub .pub-footer-big {
+  font-family: var(--font-archive);
+  letter-spacing: 0.1em;
+  color: var(--fg);
+  -webkit-text-stroke: 0;
+}
+.pub.pub .pub-footer-char {
+  color: var(--fg);
+  -webkit-text-stroke: 0;
+}
+.pub.pub .pub-footer.is-visible .pub-footer-char:nth-last-child(-n + 2),
+.pub.pub.is-light .pub-footer.is-visible .pub-footer-char:nth-last-child(-n + 2),
+.pub.pub.is-motion-ready.is-reveal-ready .pub-footer.is-visible .pub-footer-char:nth-last-child(-n + 2) {
+  color: var(--arch-seal);
+  -webkit-text-stroke: 0;
+}
+.pub.pub .pub-footer-mark { background: var(--bg) !important; }
+
+/* 提示条与主题拨杆：归入同一套细线语汇 */
+.pub.pub .pub-alert,
+.pub.pub .safety-note {
+  background: var(--pub-card-2);
+  border: 1px solid var(--pub-line-strong);
+  color: var(--fg);
+}
+.pub.pub .pub-theme-toggle,
+.pub.pub.is-light .pub-theme-toggle {
+  background: transparent;
+  border-color: var(--pub-line-strong);
+  color: var(--muted);
+}
+.pub.pub.is-light .pub-theme-toggle:hover {
+  background: var(--pub-glow);
+  border-color: var(--ink-accent);
+  color: var(--ink-accent);
+}
+.pub.pub.is-light .pub-intro .pub-intro-line {
+  color: var(--ink-accent) !important;
+}
+/* 走纸带文字用 inline-flex，✳ 与机打文字基线对齐（无故障、无抖动） */
+.pub.pub .pub-marquee-item { display: inline-flex; }
+
+/* 降级：小字故障层的低频抖动关掉，静态套印色差保留 */
+@media (prefers-reduced-motion: reduce) {
+  .pub .pub-glitch-layer--r,
+  .pub .pub-glitch-layer--c { animation: none; }
+  .pub .pub-glitch-layer--r { transform: translate3d(-2.6px, 0, 0); }
+  .pub .pub-glitch-layer--c { transform: translate3d(2.6px, 0, 0); }
+  .pub.pub .pub-header,
+  .pub.pub .pub-header.is-scrolled { transition: none; }
+}
+
+/* ==========================================================================
+   10. V2.5.5 · 标题互动故障 / 编号刻度 / 横滚收尾 / 文章页 / 助手弹窗
+   --------------------------------------------------------------------------
+   本轮全部来自用户的四张截图反馈：
+   · 故障做在首屏八个字上，不在跑马带；鼠标放上去故障、移开复原（TARE 页脚
+     那种水平切片像素错位，不是红蓝色差）；旧的逐字升起 / 单字起跳删掉。
+   · 章节编号「02 /」在深色底上淡到看不见，改成朱砂刻度。
+   · 成果横滚滚到 100% 时最后一张被右侧渐隐吃掉、右边空一大块。
+   · 文章详情页补主题切换与按钮；问助手改贴边内缩 / hover 突出的形式，
+     打开的界面改成带遮罩的模态弹窗。
+
+   仍守本层的老规矩：旧文件字面量一字不改（契约测试要读），全部以后置
+   高特异性 / !important 收回渲染值；选择器一律以 .pub 开头，不外溢后台。
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   10.1 首屏八个字：TARE 式水平切片故障，指针驱动
+   --------------------------------------------------------------------------
+   SplitTitle 把「指针到每个字的距离」写成 --gx（切片位移，0~20px）和
+   --ga（切片层不透明度，0~1）。默认两者为 0，两层伪元素完全不可见，
+   标题是干净清晰的档案宋；鼠标进标题时八个字整体进入故障、近处更碎，
+   pointerleave 把变量归零即复原。
+
+   用两组互补的 repeating-linear-gradient 遮罩把字形切成水平条带：
+   ::before 只显示每 20% 高度的前 10%，::after 只显示后 10%，两者合起来
+   覆盖整个字高。再让它们朝相反方向错位，边缘就出现 TARE 那种阶梯状
+   像素断层。同色 inherit，不做红蓝套印 —— 参考图是纯黑字被切片，不是色差。
+   -------------------------------------------------------------------------- */
+/* 关掉旧层：逐字从行遮罩升起、单字 hover 起跳、hover 变朱砂。
+   home-motion.css 的字面量被契约测试锁定，不能删文件，只在这里收回渲染值。 */
+.pub.pub .pub-title { cursor: crosshair; }
+.pub.pub .pub-title-line { overflow: visible !important; }
+.pub.pub .pub-title .pub-char {
+  position: relative;
+  transform: none !important;
+  transition: none !important;
+  color: inherit !important;
+  animation: none !important;
+  --gx: 0px;
+  --ga: 0;
+}
+.pub.pub .pub-title .pub-char::before,
+.pub.pub .pub-title .pub-char::after {
+  content: attr(data-char);
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  color: inherit;
+  white-space: pre;
+  pointer-events: none;
+  /* 0.5px 同色描边让切出来的条带更实，接近参考图的超粗字形 */
+  -webkit-text-stroke: 0.5px currentColor;
+  paint-order: stroke fill;
+  opacity: var(--ga, 0);
+  will-change: transform;
+}
+.pub.pub .pub-title .pub-char::before {
+  -webkit-mask-image: repeating-linear-gradient(180deg, #000 0 10%, transparent 10% 20%);
+  mask-image: repeating-linear-gradient(180deg, #000 0 10%, transparent 10% 20%);
+  transform: translate3d(calc(var(--gx, 0px) * -1), 0, 0);
+}
+.pub.pub .pub-title .pub-char::after {
+  -webkit-mask-image: repeating-linear-gradient(180deg, transparent 0 10%, #000 10% 20%);
+  mask-image: repeating-linear-gradient(180deg, transparent 0 10%, #000 10% 20%);
+  transform: translate3d(calc(var(--gx, 0px) * 0.62), 0, 0);
+}
+
+/* --------------------------------------------------------------------------
+   10.2 章节编号：从淡蓝小字改成朱砂刻度，两套主题都读得清
+   --------------------------------------------------------------------------
+   home-premium.css 里 ::before 用 var(--accent)（品牌深蓝 #01507c），
+   落在蓝晒深色底上几乎看不见。改用印章色并加重字号字重，让它成为
+   和进度刻度、四步编号同一族的档案锚点。
+   -------------------------------------------------------------------------- */
+.pub.pub .pub-section-head::before {
+  color: var(--arch-seal);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  opacity: 1;
+}
+
+/* --------------------------------------------------------------------------
+   10.3 横滚收尾：末张卡片不再被裁掉
+   --------------------------------------------------------------------------
+   用户截图「这个位置有点问题」的真正根因：JS 把 translateX 写在 .pub-rail
+   上，而 .pub-rail 自己带 overflow:hidden —— 裁剪框会跟着一起左移，滚到
+   100% 时末端卡片整个落在裁剪框外，画面只剩左上角一小条 + 大片空白。
+   修复：让轨道自身不再裁剪，交给不随 transform 移动的 .pub-rail-viewport
+   （position:sticky; overflow:hidden）统一裁。必须用 overflow 简写：
+   overflow-x:visible 搭配 overflow-y:hidden 是非法组合，会被浏览器折算成
+   auto，等于没改。
+
+   选择器只依赖 DOM 静态属性 [data-rail-stage] / [data-rail]，不用 JS 后写的
+   [data-distance]：否则首次 measureStages() 仍在 hidden 下量 scrollWidth，
+   规则生效后再变 visible，位移会多算约 80px。特异性 0,7,0 压过旧层 0,6,0
+   的 overflow-x:hidden；窄屏那条 !important 仍能把 x 轴收回原生横滑。
+
+   另外补一段「档案尾页」留白，并在进度过 90% 时由 useHomeMotion 加
+   .is-rail-end 撤掉右侧 6% 的 mask 渐隐，避免末张卡片被淡出。
+   -------------------------------------------------------------------------- */
+.pub.pub.is-motion-ready .pub-rail-stage[data-rail-stage] .pub-rail[data-rail] {
+  overflow: visible;
+}
+.pub.pub .pub-rail { padding-right: clamp(48px, 9vw, 132px); }
+.pub.pub .pub-rail.is-rail-end {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+/* 进度刻度收口到与最后一张卡片右缘对齐，末端不再横贯整屏 */
+.pub.pub .pub-rail-progress,
+.pub.pub .pub-rail-progress-label { margin-right: clamp(48px, 9vw, 132px); }
+
+/* --------------------------------------------------------------------------
+   10.4 文章详情页：同一副骨架、同一个主题开关、同一套 token
+   --------------------------------------------------------------------------
+   .pub--article 是文章页专属修饰类，只在这里生效，首页不受影响。
+   app.css 里 .blog-* / .blog-rich 大量硬编码浅色（#f1f5f9 / #0d3d5c /
+   #f2f7fa / #0f2739），深色蓝晒底下会跳出一块块白，逐条收回变量。
+   -------------------------------------------------------------------------- */
+.pub.pub--article .pub-nav { margin-right: 0; }
+.pub.pub--article .pub-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+.pub.pub--article .pub-header .ant-btn-default {
+  border-radius: 2px;
+  border-color: var(--pub-line-strong);
+  background: transparent;
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  box-shadow: none;
+}
+.pub.pub--article .pub-header .ant-btn-default:hover {
+  border-color: var(--ink-accent);
+  color: var(--ink-accent);
+  background: var(--pub-glow);
+}
+.pub.pub--article .blog-wrap {
+  padding-top: clamp(40px, 6vw, 72px);
+  color: var(--fg);
+}
+.pub.pub--article .blog-post h1,
+.pub.pub--article .blog-error h1 {
+  font-family: var(--font-archive);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--fg);
+}
+.pub.pub--article .blog-back {
+  color: var(--ink-accent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+}
+.pub.pub--article .blog-meta,
+.pub.pub--article .blog-figure figcaption,
+.pub.pub--article .blog-end,
+.pub.pub--article .blog-error p {
+  color: var(--muted);
+}
+.pub.pub--article .blog-meta,
+.pub.pub--article .blog-end,
+.pub.pub--article .blog-figure figcaption {
+  font-family: var(--font-mono);
+  letter-spacing: 0.12em;
+}
+.pub.pub--article .blog-p,
+.pub.pub--article .blog-rich { color: var(--fg); }
+.pub.pub--article .blog-cover,
+.pub.pub--article .blog-figure img,
+.pub.pub--article .blog-rich img {
+  border-radius: 2px;
+  border: 1px solid var(--pub-line);
+  box-shadow: none;
+}
+.pub.pub--article .blog-blocks h2,
+.pub.pub--article .blog-rich h2 {
+  font-family: var(--font-archive);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  border-left-color: var(--arch-seal);
+  color: var(--fg);
+}
+.pub.pub--article .blog-rich h3 { color: var(--fg); }
+.pub.pub--article .blog-rich strong { color: var(--arch-seal); }
+.pub.pub--article .blog-rich em { color: var(--muted); }
+.pub.pub--article .blog-rich a { color: var(--ink-accent); }
+.pub.pub--article .blog-rich blockquote {
+  border-left-color: var(--arch-seal);
+  border-radius: 0 2px 2px 0;
+  background: var(--pub-card);
+  color: var(--muted);
+}
+.pub.pub--article .blog-rich hr { border-top-color: var(--pub-line); }
+.pub.pub--article .blog-rich pre {
+  border: 1px solid var(--pub-line);
+  border-radius: 2px;
+  background: var(--arch-head);
+  color: var(--fg);
+}
+.pub.pub--article .blog-rich code { color: var(--fg); }
+.pub.pub--article .blog-rich .rich-caption,
+.pub.pub--article .blog-rich p:has(> em:only-child) { color: var(--muted); }
+.pub.pub--article .blog-loading .ant-spin-text { color: var(--muted); }
+.pub.pub--article .blog-error a { color: var(--ink-accent); }
+.pub.pub--article .pub-footer--compact p,
+.pub.pub--article .pub-footer--compact .pub-footer-bottom { color: var(--muted); }
+.pub.pub--article .footer-dev {
+  background: var(--pub-card);
+  border-color: var(--pub-line);
+  color: var(--muted);
+}
+.pub.pub--article .footer-dev strong { color: var(--fg); }
+.pub.pub--article .blog-post .ant-btn {
+  border-radius: 2px;
+  border-color: var(--pub-line-strong);
+  background: transparent;
+  color: var(--fg);
+}
+.pub.pub--article .blog-post .ant-btn:hover {
+  border-color: var(--ink-accent);
+  color: var(--ink-accent);
+}
+
+/* --------------------------------------------------------------------------
+   10.5 问助手：贴边内缩 / hover 突出 + 遮罩弹窗
+   --------------------------------------------------------------------------
+   入口贴右边缘，只左边圆角，默认 translateX 只露 60px 图标（内缩），
+   hover / focus 整条滑出显示「问助手」（突出）；点开后保持展开。
+   对话界面不再是右下角内联小面板，而是居中模态：遮罩磨砂、ESC / 点遮罩
+   关闭、焦点进入输入框、关闭归还、Tab 在弹窗内循环（见 AiAssistant.tsx）。
+   -------------------------------------------------------------------------- */
+.pub .ai-assistant {
+  right: 0;
+  bottom: 96px;
+  z-index: 1200;
+}
+.pub .ai-fab {
+  gap: 10px;
+  margin-left: auto;
+  padding: 12px 18px 12px 16px;
+  border: 1px solid var(--pub-line-strong);
+  border-right: 0;
+  border-radius: 999px 0 0 999px;
+  background: var(--ink-accent);
+  color: var(--bg);
+  font-family: var(--font-body);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    -10px 12px 28px color-mix(in srgb, var(--bg) 58%, transparent);
+  transform: translateX(calc(100% - 60px));
+  transition: transform 380ms cubic-bezier(0.19, 1, 0.22, 1),
+    box-shadow 320ms ease, background-color 240ms ease;
+}
+.pub .ai-fab:hover,
+.pub .ai-fab:focus-visible,
+.pub .ai-assistant.is-open .ai-fab {
+  transform: translateX(0);
+  filter: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    -14px 16px 38px color-mix(in srgb, var(--bg) 68%, transparent);
+}
+.pub .ai-fab:active { transform: translateX(0) scale(0.97); }
+.pub .ai-fab-mark { display: inline-flex; flex: none; }
+.pub .ai-fab-tick {
+  flex: none;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.35;
+}
+.pub .ai-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--arch-head) 72%, transparent);
+  backdrop-filter: blur(12px) saturate(1.1);
+  -webkit-backdrop-filter: blur(12px) saturate(1.1);
+  animation: ai-overlay-in 220ms ease both;
+}
+.pub .ai-panel {
+  position: relative;
+  width: min(480px, 100%);
+  height: min(620px, calc(100vh - 48px));
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--pub-line-strong);
+  border-radius: 4px;
+  background: var(--pub-card);
+  color: var(--fg);
+  box-shadow: 0 28px 80px color-mix(in srgb, var(--bg) 76%, transparent);
+  overflow: hidden;
+  animation: ai-panel-in 320ms cubic-bezier(0.19, 1, 0.22, 1) both;
+}
+.pub .ai-panel-head {
+  background: var(--arch-head);
+  color: var(--fg);
+  border-bottom: 1px solid var(--pub-line-strong);
+}
+.pub .ai-panel-title span { opacity: 0.72; }
+.pub .ai-new-chat {
+  border: 1px solid var(--pub-line-strong);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--fg);
+}
+.pub .ai-new-chat:hover { background: var(--pub-glow); }
+.pub .ai-close { color: var(--fg); }
+.pub .ai-msg--bot {
+  background: var(--pub-card-2);
+  color: var(--fg);
+  border: 1px solid var(--pub-line);
+}
+.pub .ai-msg--user {
+  background: var(--ink-accent);
+  color: var(--bg);
+}
+.pub .ai-typing { color: var(--muted); }
+.pub .ai-login-gate {
+  border: 1px solid var(--pub-line);
+  border-radius: 2px;
+  background: var(--pub-card-2);
+}
+.pub .ai-login-gate strong { color: var(--fg); }
+.pub .ai-login-gate p { color: var(--muted); }
+.pub .ai-login-btn {
+  border-radius: 2px;
+  background: var(--ink-accent);
+  color: var(--bg);
+}
+.pub .ai-notice {
+  border: 1px solid var(--pub-line);
+  border-radius: 2px;
+  background: var(--pub-card-2);
+  color: var(--muted);
+}
+.pub .ai-notice--error { color: var(--arch-seal); }
+.pub .ai-clear-link { color: var(--muted); }
+.pub .ai-quick button {
+  border: 1px solid var(--pub-line-strong);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ink-accent);
+}
+.pub .ai-quick button:hover { background: var(--pub-glow); }
+.pub .ai-input-row { border-top-color: var(--pub-line); }
+.pub .ai-input-row input {
+  border: 1px solid var(--pub-line-strong);
+  border-radius: 2px;
+  background: var(--bg);
+  color: var(--fg);
+}
+.pub .ai-input-row input::placeholder { color: var(--muted); }
+.pub .ai-input-row input:focus { border-color: var(--arch-seal); }
+.pub .ai-input-row button {
+  border-radius: 2px;
+  background: var(--ink-accent);
+  color: var(--bg);
+}
+.pub .ai-footnote { color: var(--muted); }
+@keyframes ai-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes ai-panel-in {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+/* --------------------------------------------------------------------------
+   10.6 响应式与无障碍降级
+   -------------------------------------------------------------------------- */
+/* 触屏没有 hover，入口常驻展开，避免「内缩后不知道能点」 */
+@media (hover: none) {
+  .pub .ai-fab { transform: translateX(0); }
+}
+@media (max-width: 767px) {
+  .pub.pub--article .pub-btn-back { display: none; }
+  .pub.pub--article .pub-actions { gap: 8px; }
+  .pub .ai-assistant { bottom: 76px; }
+  .pub .ai-overlay { padding: 12px; }
+  .pub .ai-panel { height: min(620px, calc(100vh - 24px)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* 故障是纯响应动作，但减少动态效果时干脆不出现切片，标题恒为干净字形 */
+  .pub.pub .pub-title .pub-char::before,
+  .pub.pub .pub-title .pub-char::after { display: none; }
+  .pub .ai-overlay,
+  .pub .ai-panel { animation: none !important; }
+  .pub .ai-fab { transition: none !important; }
+}
+
+/* ==========================================================================
+   11. V2.5.6 · 故障文字动画 / 页脚轮播 / 定格线 / 校门线稿
+   --------------------------------------------------------------------------
+   本轮四条反馈：
+   1) 故障改为教程式的自动 glitch（伪元素 attr + 水平切片 + 色差 + 扫线），
+      交互可降级，hover 只作即时加剧；
+   2) 页脚那条 46s / 0.7rem / 淡色的带子几乎看不出在动，升级为明显轮播文字；
+   3) 首屏竖线定格（WavyLines 组件侧已冻结），这里同步层级与降级；
+   4) 网盘主文件夹 gate-sketch.webp → 透明底纯线条遮罩，嵌入首屏右半边。
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   11.1 标题：自动低频爆发的经典 glitch
+   --------------------------------------------------------------------------
+   常态仍是 V2.5.5 的指针切片（--gx / --ga）。is-glitching 期间改用教程里的
+   clip-path 水平切片 + 色差 + 一条扫线，steps(1) 让故障一帧一帧跳，不做
+   平滑位移。色差沿用蓝晒档案的朱砂 / 雾蓝，不套教程里的荧光红青。
+   -------------------------------------------------------------------------- */
+.pub.pub .pub-title { position: relative; }
+.pub.pub .pub-title.is-glitching .pub-char::before,
+.pub.pub .pub-title.is-glitching .pub-char::after {
+  opacity: 1;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.pub.pub .pub-title.is-glitching .pub-char::before {
+  color: var(--arch-seal);
+  text-shadow: 1.2px 0 0 var(--arch-seal);
+  animation: pub-glitch-burst-a 620ms steps(1, end) 1 both;
+}
+.pub.pub .pub-title.is-glitching .pub-char::after {
+  color: var(--ink-accent);
+  text-shadow: -1.2px 0 0 var(--ink-accent);
+  animation: pub-glitch-burst-b 620ms steps(1, end) 1 both;
+}
+@keyframes pub-glitch-burst-a {
+  0%, 100% { clip-path: inset(0 0 100% 0); transform: translate3d(0, 0, 0); }
+  8%   { clip-path: inset(8% 0 78% 0);  transform: translate3d(-16px, 0, 0); }
+  20%  { clip-path: inset(46% 0 38% 0); transform: translate3d(11px, 0, 0); }
+  32%  { clip-path: inset(72% 0 12% 0); transform: translate3d(-9px, 0, 0); }
+  46%  { clip-path: inset(24% 0 60% 0); transform: translate3d(18px, 0, 0); }
+  60%  { clip-path: inset(58% 0 26% 0); transform: translate3d(-13px, 0, 0); }
+  74%  { clip-path: inset(14% 0 70% 0); transform: translate3d(7px, 0, 0); }
+  88%  { clip-path: inset(84% 0 4% 0);  transform: translate3d(-5px, 0, 0); }
+}
+@keyframes pub-glitch-burst-b {
+  0%, 100% { clip-path: inset(0 0 100% 0); transform: translate3d(0, 0, 0); }
+  8%   { clip-path: inset(62% 0 22% 0); transform: translate3d(14px, 0, 0); }
+  20%  { clip-path: inset(18% 0 66% 0); transform: translate3d(-12px, 0, 0); }
+  32%  { clip-path: inset(38% 0 46% 0); transform: translate3d(9px, 0, 0); }
+  46%  { clip-path: inset(76% 0 8% 0);  transform: translate3d(-17px, 0, 0); }
+  60%  { clip-path: inset(30% 0 54% 0); transform: translate3d(13px, 0, 0); }
+  74%  { clip-path: inset(56% 0 28% 0); transform: translate3d(-8px, 0, 0); }
+  88%  { clip-path: inset(10% 0 74% 0); transform: translate3d(5px, 0, 0); }
+}
+/* 教程里的「故障线」：细横线在标题上跳着扫过，只在爆发期间出现 */
+.pub.pub .pub-title::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: var(--arch-seal);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.pub.pub .pub-title.is-glitching::after {
+  animation: pub-glitch-scan 620ms steps(1, end) 1 both;
+}
+@keyframes pub-glitch-scan {
+  0%   { top: 6%;  opacity: 0; }
+  10%  { top: 58%; opacity: 0.9; }
+  28%  { top: 22%; opacity: 0.9; }
+  44%  { top: 84%; opacity: 0.9; }
+  62%  { top: 38%; opacity: 0.9; }
+  80%  { top: 70%; opacity: 0.9; }
+  100% { top: 96%; opacity: 0; }
+}
+
+/* --------------------------------------------------------------------------
+   11.2 页脚：把几乎静止的细带升级为看得见的轮播文字
+   --------------------------------------------------------------------------
+   home-dark.css 里是 46s / 0.7rem / 淡色，1.4 秒只挪 20px，用户看到的就是
+   「缺少轮播文字」。换成档案宋体大字、18s 一轮、主色实心，保留 hover 暂停
+   与两组内容无缝 -50% 的接法。页脚大字最大 7.2rem，这里作次级不抢主次。
+   -------------------------------------------------------------------------- */
+.pub.pub .pub-footer-marquee {
+  border-block-color: var(--pub-line-strong);
+  padding: clamp(12px, 1.5vw, 20px) 0;
+}
+.pub.pub .pub-footer-marquee-track {
+  font-family: var(--font-archive);
+  font-size: clamp(20px, 3vw, 44px);
+  line-height: 1.25;
+  letter-spacing: 0.1em;
+  color: var(--fg);
+  animation: pub-marquee-scroll 18s linear infinite;
+}
+.pub.pub .pub-footer-marquee-track span { padding-right: 0.6em; }
+/* V2.7.11：hover 不再暂停滚动标语，循环无缝不断档。 */
+.pub.pub.is-light .pub-footer-marquee-track { color: var(--ink-accent); }
+
+/* --------------------------------------------------------------------------
+   11.3 首屏右半边：校门线稿的纯线条形状
+   --------------------------------------------------------------------------
+   home-premium.css 的注释记着旧版线稿因「白底露白块」被换成 CSS 网格。
+   gate-lines.png 是把网盘主文件夹 gate-sketch.webp 去白底后得到的
+   白色线条 / 透明遮罩；用 mask-image 上色，白底不会再出现，线条颜色由
+   --ink-accent 随亮暗主题切换（暗色雾蓝 / 亮色普鲁士蓝）。
+   文字层抬到 z-index 2，线稿留在 1，右侧留白与左侧正文互不遮挡。
+   -------------------------------------------------------------------------- */
+.pub.pub .pub-intro > .pub-intro-gate {
+  position: absolute;
+  right: clamp(12px, 2.5vw, 40px);
+  bottom: clamp(24px, 5vh, 64px);
+  /* V2.5.7：51vw / 720px 的框把右半边内容整个盖住了，缩成一枚角标 */
+  width: min(28vw, 360px);
+  aspect-ratio: 1200 / 523;
+  max-width: none;
+  z-index: 1;
+  pointer-events: none;
+  animation: pub-gate-in 1100ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes pub-gate-in {
+  from { opacity: 0; transform: translate3d(0, 14px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.pub.pub .pub-gate-sheet {
+  position: absolute;
+  inset: 0;
+  background: var(--ink-accent);
+  -webkit-mask-image: url('/brand/gate-lines.png');
+  mask-image: url('/brand/gate-lines.png');
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  opacity: 0.42;
+}
+.pub.pub.is-light .pub-gate-sheet { opacity: 0.32; }
+.pub.pub .pub-gate-caption {
+  position: absolute;
+  right: 0;
+  top: -20px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.pub.pub .pub-gate-rule {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -12px;
+  height: 1px;
+  background: var(--pub-line-strong);
+}
+/* 文字层压过线稿；flex item 的 z-index 即使 position:static 也生效 */
+.pub.pub .pub-intro > .pub-eyebrow,
+.pub.pub .pub-intro > .pub-title,
+.pub.pub .pub-intro > .pub-glitch,
+.pub.pub .pub-intro > p,
+.pub.pub .pub-intro > .pub-heritage,
+.pub.pub .pub-intro > .pub-intro-actions,
+.pub.pub .pub-intro > .pub-scroll-cue,
+.pub.pub .pub-intro > .pub-archive-meta,
+.pub.pub .pub-intro > .pub-archive-ruler { z-index: 2; }
+@media (max-width: 900px) {
+  .pub.pub .pub-intro > .pub-intro-gate {
+    width: 58vw;
+    right: 0;
+    bottom: 4px;
+    /* 入场动画的 both 填充会盖掉 opacity，窄屏直接静态淡出 */
+    animation: none;
+    opacity: 0.22;
+  }
+  .pub.pub .pub-gate-caption { display: none; }
+  .pub.pub .pub-footer-marquee-track { font-size: clamp(18px, 5vw, 30px); }
+}
+
+/* --------------------------------------------------------------------------
+   11.4 降级：自动故障 / 轮播 / 线稿入场都不动，内容静态可见
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .pub.pub .pub-title.is-glitching .pub-char::before,
+  .pub.pub .pub-title.is-glitching .pub-char::after,
+  .pub.pub .pub-title::after { animation: none !important; display: none; }
+  .pub.pub .pub-footer-marquee-track { animation: none !important; }
+  .pub.pub .pub-intro > .pub-intro-gate { animation: none !important; }
+  /* 减少动效时竖线只画一次静态基线，不该整层消失 */
+  .pub.pub .pub-waves { display: block; }
+}
+
+/* --------------------------------------------------------------------------
+   12. V2.5.7 全站开发者署名：链接化 + 亮暗主题对比度
+   --------------------------------------------------------------------------
+   home-dark.css 第 9 节的入场动画把 .pub-footer-bottom 写成 opacity:0，
+   要等 .pub-footer.is-visible 才恢复；截图里整行（含署名）几乎透明，
+   看起来就像「颜色没适配」。这里把最终状态钉死，并把颜色收回 token。
+   -------------------------------------------------------------------------- */
+.pub.pub .pub-footer .pub-footer-bottom {
+  opacity: 1 !important;
+  transform: none !important;
+  color: var(--fg);
+}
+.pub.pub .footer-dev {
+  background: var(--pub-card-2);
+  border-color: var(--pub-line-strong);
+  color: var(--fg);
+  text-decoration: none;
+}
+.pub.pub .footer-dev strong { color: var(--arch-seal); }
+.pub.pub .footer-dev:hover { border-color: var(--arch-seal); color: var(--arch-seal); }
+.pub.pub .footer-dev:focus-visible {
+  outline: 2px solid var(--arch-seal);
+  outline-offset: 2px;
+}

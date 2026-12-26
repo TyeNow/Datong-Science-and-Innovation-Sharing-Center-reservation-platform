@@ -119,6 +119,17 @@ export class GlobalIdempotencyService {
     throw Errors.idempotencyMismatch();
   }
 
+  /**
+   * 长请求保活：只刷新仍在 processing 的键，避免超过 STALE_AFTER_SEC 后
+   * 同键重试把合法进行中的请求误判成僵尸键并重复执行业务。
+   */
+  async heartbeat(userId: string, key: string): Promise<void> {
+    await this.prisma.idempotencyKey.updateMany({
+      where: { userId, clientToken: key, state: "processing" },
+      data: { updatedAt: new Date() },
+    });
+  }
+
   /** 业务成功才缓存响应；响应过大就释放键，宁可不重放也不把巨型对象塞进库。 */
   async complete(userId: string, key: string, statusCode: number, body: unknown): Promise<void> {
     const serialized = JSON.stringify(body ?? {});

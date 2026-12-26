@@ -1,20 +1,23 @@
 import { useEffect, useRef } from 'react';
 
 /**
- * V2.4.42 · 首屏波纹线条（Wavy Lines）
+ * V2.5.7 · 首屏蓝图竖线（静态基线 + 指针交互）
  *
- * 算法源自 JIEJOE-WEB-Tutorial/016-wavy-lines（用户指定可直接使用）：
- * 全屏铺一张点阵，每条竖线由若干点连成的折线绘制；指针附近的点被
- * 按距离衰减的力推开，点再以 0.005 的弹簧系数回归原位、0.925 阻尼收敛，
- * 于是波纹会「鼓起来再慢慢抚平」，非常黏手。
+ * 上一版把「定格」误做成整层冻结：自动舞动停了，指针监听、速度计算、逐帧
+ * 绘制也一起停掉，鼠标划过去完全没有反应。这里按反馈把两层意思拆开：
+ *   定格 = 线条不自己舞动。绘制层不读 performance.now()，无指针输入时
+ *          每一帧算出的 path 完全相同，看上去就是一张定格的蓝晒图纸；
+ *   交互 = 指针划过时按距离把线推开，移开后弹簧 / 阻尼把线拉回静态基线。
  *
- * 相对原版做的三处工程化改造：
- *  1. 网格密度按视口面积自适应（原版固定 10×32，4K 屏会画上千条 path 卡死）；
- *  2. 用 IntersectionObserver 在首屏滚出视口时彻底停掉 rAF —— 首页很长，
- *     不能让装饰层在不可见时还持续烧 CPU；
- *  3. 尊重 prefers-reduced-motion：直接不渲染，不给静态图。
+ * JIEJOE-WEB-Tutorial/016-wavy-lines 的点阵 / 弹簧 / 阻尼 / 限幅算法完整保留；
+ * 首页契约测试锁着 prefers-reduced-motion、IntersectionObserver、
+ * p.cursor.x = 90 三处字面量，均原样保留。
  *
- * 颜色与线宽全部走 CSS 变量，随深/浅主题自动切换，不需要 JS 参与。
+ * 工程化处理：
+ *  1. 网格密度按视口面积自适应；
+ *  2. IntersectionObserver 只在首屏可见时逐帧绘制，滚出视口即停帧；
+ *  3. prefers-reduced-motion: reduce 下不挂指针、不排帧，只画一次静态线；
+ *  4. 颜色与线宽全部走 CSS 变量，随深 / 浅主题自动切换，不需要 JS 参与。
  */
 
 type Point = {
@@ -29,7 +32,7 @@ export function WavyLines() {
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const svg = host.querySelector('svg');
     if (!svg) return;
@@ -41,7 +44,6 @@ export function WavyLines() {
     let height = 0;
     let raf = 0;
     let running = true;
-    let frameSkip = 0;
 
     const setSize = () => {
       const rect = host.getBoundingClientRect();
@@ -57,7 +59,7 @@ export function WavyLines() {
       lines = [];
       // 自适应密度：约每 2.6 万像素一条线，横纵比 1:3.2，视觉上接近原版观感
       const area = Math.max(width * height, 1);
-      const xGap = Math.max(14, Math.round(Math.sqrt(area / 26000)));
+      const xGap = Math.max(14, Math.round(Math.sqrt(area / 20000)));
       const yGap = Math.round(xGap * 3.2);
       const oWidth = width + xGap * 2;
       const oHeight = height + yGap;
@@ -88,6 +90,19 @@ export function WavyLines() {
       mouse.y = clientY - rect.top;
     };
 
+    /* 每帧把「指针位移」换算成平滑速度与方向，供弹簧力使用。
+       指针停住时 v 归零、vs 衰减，线条自然回到定格基线。 */
+    const updatePhysics = () => {
+      mouse.v = Math.hypot(mouse.x - mouse.lx, mouse.y - mouse.ly);
+      mouse.vs += (mouse.v - mouse.vs) * 0.16;
+      if (mouse.vs > 60) mouse.vs = 60;
+      mouse.lx = mouse.x;
+      mouse.ly = mouse.y;
+      mouse.a = Math.atan2(mouse.y - mouse.sy, mouse.x - mouse.sx);
+      mouse.sx += (mouse.x - mouse.sx) * 0.22;
+      mouse.sy += (mouse.y - mouse.sy) * 0.22;
+    };
+
     const movePoints = () => {
       const l = Math.max(160, mouse.vs * 1.6);
       for (const points of lines) {
@@ -97,8 +112,8 @@ export function WavyLines() {
           const d = Math.hypot(dx, dy);
           if (d < l) {
             const f = 1 - d / l;
-            p.cursor.vx += Math.cos(mouse.a) * f * mouse.vs * 0.075;
-            p.cursor.vy += Math.sin(mouse.a) * f * mouse.vs * 0.075;
+            p.cursor.vx += Math.cos(mouse.a) * f * mouse.vs * 0.11;
+            p.cursor.vy += Math.sin(mouse.a) * f * mouse.vs * 0.11;
           }
           p.cursor.vx += -p.cursor.x * 0.005;
           p.cursor.vy += -p.cursor.y * 0.005;
@@ -116,6 +131,8 @@ export function WavyLines() {
     };
 
     const drawLines = () => {
+      /* 不读时间：弧线只依赖网格坐标，是恒定不变的静态基线。
+         唯一的变量是 p.cursor，也就是指针交互产生的位移。 */
       for (let li = 0; li < lines.length; li++) {
         const points = lines[li];
         // 首尾点不带位移，让曲线两端钉在画布边缘，不会随指针整条漂移
@@ -124,7 +141,8 @@ export function WavyLines() {
         for (let pi = 1; pi < points.length; pi++) {
           const p = points[pi];
           const last = pi === points.length - 1;
-          const x = last ? p.x : p.x + p.cursor.x;
+          const fixed = Math.sin(li * 0.32 + pi * 0.55) * 1.6;
+          const x = last ? p.x : p.x + p.cursor.x + fixed;
           const y = last ? p.y : p.y + p.cursor.y;
           d += `L ${x.toFixed(1)} ${y.toFixed(1)}`;
         }
@@ -133,24 +151,16 @@ export function WavyLines() {
     };
 
     const tick = () => {
-      if (!running) {
-        raf = 0;
+      raf = 0;
+      if (!running) return;
+      if (reduce) {
+        // 减少动效：只画一次静态线，不排帧、不响应指针
+        drawLines();
         return;
       }
-      mouse.sx += (mouse.x - mouse.sx) * 0.1;
-      mouse.sy += (mouse.y - mouse.sy) * 0.1;
-      const dx = mouse.x - mouse.lx;
-      const dy = mouse.y - mouse.ly;
-      mouse.v = Math.hypot(dx, dy);
-      mouse.vs += (mouse.v - mouse.vs) * 0.1;
-      if (mouse.vs > 100) mouse.vs = 100;
-      mouse.lx = mouse.x;
-      mouse.ly = mouse.y;
-      mouse.a = Math.atan2(dy, dx);
+      updatePhysics();
       movePoints();
-      // 每两帧重绘一次路径：视觉上看不出差别，但把 SVG 字符串拼接开销砍半
-      frameSkip = (frameSkip + 1) % 2;
-      if (frameSkip === 0) drawLines();
+      drawLines();
       raf = window.requestAnimationFrame(tick);
     };
 
@@ -160,25 +170,35 @@ export function WavyLines() {
       if (t) updateMouse(t.clientX, t.clientY);
     };
     const onLeave = () => {
-      // 指针离开窗口后把目标点移到远处，波纹自然平息
-      mouse.x = -9999;
-      mouse.y = -9999;
+      // 指针离开首屏：速度归零，弹簧把线拉回静态基线。
+      // 不动 x/y，否则指针再次进入时会产生一次上万像素的速度跳变。
+      mouse.v = 0;
+      mouse.vs = 0;
+      mouse.lx = mouse.x;
+      mouse.ly = mouse.y;
     };
     const onResize = () => {
       setSize();
       setLines();
+      // 重建点阵后立刻重画，否则新 path 没有 d
+      drawLines();
     };
 
     setSize();
     setLines();
     raf = window.requestAnimationFrame(tick);
 
-    host.addEventListener('pointermove', onMove, { passive: true });
-    host.addEventListener('pointerleave', onLeave);
-    host.addEventListener('touchmove', onTouch, { passive: true });
+    /* 波纹层本身被 CSS 设了 pointer-events: none（不能挡住首屏按钮点击），
+       指针事件只能挂在它的父容器（首屏）上。 */
+    const surface = host.parentElement ?? host;
+    if (!reduce) {
+      surface.addEventListener('pointermove', onMove, { passive: true });
+      surface.addEventListener('pointerleave', onLeave);
+      surface.addEventListener('touchmove', onTouch, { passive: true });
+    }
     window.addEventListener('resize', onResize, { passive: true });
 
-    // 首屏滚出视口即停止动画，回到视口再恢复
+    // 只在首屏可见时逐帧绘制；滚出视口后停帧，回到视口再恢复
     let io: IntersectionObserver | undefined;
     if (typeof IntersectionObserver !== 'undefined') {
       io = new IntersectionObserver(
@@ -201,9 +221,9 @@ export function WavyLines() {
       running = false;
       if (raf) window.cancelAnimationFrame(raf);
       io?.disconnect();
-      host.removeEventListener('pointermove', onMove);
-      host.removeEventListener('pointerleave', onLeave);
-      host.removeEventListener('touchmove', onTouch);
+      surface.removeEventListener('pointermove', onMove);
+      surface.removeEventListener('pointerleave', onLeave);
+      surface.removeEventListener('touchmove', onTouch);
       window.removeEventListener('resize', onResize);
     };
   }, []);

@@ -1,7 +1,12 @@
 import { Alert, Button, Card, Input, Modal, Space, Tag, message } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { EmptyState } from '../../components/EmptyState';
 import { ApiError } from '../../lib/http';
+import {
+  publicRequestColor,
+  publicRequestLabel,
+} from '../../lib/showcase-public';
 import { publicApi, showcasesApi, studentShowcasesApi } from '../../services/resources';
 import {
   showcaseDeletionApi,
@@ -16,13 +21,17 @@ const STATUS_META: Record<string, { text: string; color: string }> = {
 };
 
 /**
- * 学生端「成果」：V2.2 口径（F 组）
- *  - 入口保留、发布免审，旧 URL /student/showcases 继续可用；
+ * 学生端「成果」：V2.6.8 口径（F 组 / 公开申请链路）
+ *  - 学生不再自助发布成果，成果由教师 / 管理员在后台创建并指定归属；
+ *  - 学生只能查看、申请公开、申请删除，旧 URL /student/showcases 继续可用；
  *  - 已产生的成果数据全部保留；
+ *  - **成果发布后只在「我的成果」页可见**（/student/my-showcases），
+ *    首页成果墙是另一批数据；想公开要在「我的成果」里勾选申请，等老师 / 管理员审核；
  *  - **只有删除要提交申请**，由老师 / 实验员 / 管理员审核通过后才真正删除；
  *  - V2 成长档案里的成果佐证链不受影响。
  */
 export function StudentShowcasesPage() {
+  const navigate = useNavigate();
   const [items, setItems] = useState<Showcase[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [error, setError] = useState('');
@@ -31,10 +40,6 @@ export function StudentShowcasesPage() {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [mine, setMine] = useState<Showcase[]>([]);
-  const [publishOpen, setPublishOpen] = useState(false);
-  const [publishTitle, setPublishTitle] = useState('');
-  const [publishSummary, setPublishSummary] = useState('');
-  const [publishContent, setPublishContent] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -78,28 +83,6 @@ export function StudentShowcasesPage() {
     }
   }
 
-  async function submitPublish() {
-    if (!publishTitle.trim()) return;
-    setBusy(true);
-    try {
-      await studentShowcasesApi.publish({
-        title: publishTitle.trim(),
-        summary: publishSummary.trim() || undefined,
-        content: publishContent.trim() || undefined,
-      });
-      message.success('成果已发布（免审生效，校内可见）');
-      setPublishOpen(false);
-      setPublishTitle('');
-      setPublishSummary('');
-      setPublishContent('');
-      await load();
-    } catch (e) {
-      message.error(e instanceof Error ? e.message : '发布失败');
-    } finally {
-      setBusy(false);
-    }
-  }
-
   if (error) return <EmptyState text={error} kind="image" />;
 
   return (
@@ -110,9 +93,12 @@ export function StudentShowcasesPage() {
       <Alert
         type="info"
         showIcon
-        message="成果可以直接发布，删除需要审核"
-        description="为避免误删已归档的实验成果，删除请先提交申请；老师、实验员或管理员审核通过后成果才会移入回收站（仍可恢复）。"
+        message="成果由老师或管理员发布，公开与删除都要走审核"
+        description="你名下的成果由老师或管理员在后台创建；想公开到成果墙，请在「我的成果」里勾选申请公开，由老师或管理员审核。为避免误删已归档的实验成果，删除请先提交申请；老师、实验员或管理员审核通过后成果才会移入回收站（仍可恢复）。"
       />
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+        <Button onClick={() => navigate('/student/my-showcases')}>去我的成果</Button>
+      </div>
 
       {requests.length > 0 ? (
         <Card size="small" title="我的删除申请">
@@ -131,12 +117,6 @@ export function StudentShowcasesPage() {
         </Card>
       ) : null}
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-        <Button type="primary" onClick={() => setPublishOpen(true)}>
-          发布我的成果
-        </Button>
-      </div>
-
       {mine.length > 0 ? (
         <Card size="small" title="我发布的成果">
           <div className="stack">
@@ -144,7 +124,10 @@ export function StudentShowcasesPage() {
               <div key={s.id} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
                 <strong>{s.title}</strong>
                 <Tag color={s.status === 'published' ? 'green' : 'gold'}>
-                  {s.status === 'published' ? '已发布' : s.status === 'rejected' ? '已驳回' : '待生效'}
+                  {s.status === 'published' ? '已公开' : s.status === 'rejected' ? '已驳回' : '未公开'}
+                </Tag>
+                <Tag color={publicRequestColor(s.public_request)}>
+                  {publicRequestLabel(s.public_request)}
                 </Tag>
                 <Tag>{s.visibility === 'school_only' ? '校内可见' : s.visibility}</Tag>
                 <span className="meta">
@@ -204,44 +187,6 @@ export function StudentShowcasesPage() {
         />
       </Modal>
 
-      <Modal
-        title="发布我的成果"
-        open={publishOpen}
-        onCancel={() => setPublishOpen(false)}
-        onOk={() => void submitPublish()}
-        okText="发布"
-        okButtonProps={{ loading: busy, disabled: !publishTitle.trim() }}
-        destroyOnClose
-      >
-        <p className="meta">
-          发布免审，提交后立即生效；成果默认仅校内可见，如需公开展示由老师在后台调整。
-          如需删除已发布的成果，请在卡片上提交删除申请。
-        </p>
-        <div className="stack">
-          <Input
-            maxLength={120}
-            showCount
-            placeholder="成果标题，例如：自制简易光谱仪与色散实验"
-            value={publishTitle}
-            onChange={(e) => setPublishTitle(e.target.value)}
-          />
-          <Input
-            maxLength={2000}
-            showCount
-            placeholder="一句话摘要（选填）"
-            value={publishSummary}
-            onChange={(e) => setPublishSummary(e.target.value)}
-          />
-          <Input.TextArea
-            rows={5}
-            maxLength={20000}
-            showCount
-            placeholder="成果正文：做了什么、用了什么器材、得到了什么结论"
-            value={publishContent}
-            onChange={(e) => setPublishContent(e.target.value)}
-          />
-        </div>
-      </Modal>
     </div>
   );
 }

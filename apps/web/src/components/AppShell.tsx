@@ -1,4 +1,8 @@
 import { Badge, Button, Dropdown, Empty, Layout, Menu, Tag } from 'antd';
+import { ConflictCalendarLauncher } from './ConflictCalendarLauncher';
+import { GlobalSearchBox } from './GlobalSearchBox';
+import { DeveloperCredit } from './DeveloperCredit';
+import { HomeThemeToggle } from './HomeThemeToggle';
 import type { MenuProps } from 'antd';
 import type { ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -11,19 +15,19 @@ import {
   DashboardFilled,
   DashboardOutlined,
   DeleteOutlined,
-  DownloadOutlined,
   ExperimentOutlined,
   FormOutlined,
   HomeOutlined,
+  IdcardOutlined,
   LogoutOutlined,
-  MailOutlined,
   MenuOutlined,
   MessageOutlined,
   RiseOutlined,
+  SettingOutlined,
   TeamOutlined,
   TrophyOutlined,
 } from '../icons';
-import { clearSession, getUser } from '../stores/session';
+import { clearSession, getUser, homePath } from '../stores/session';
 import { feedbackApi, notificationsApi } from '../services/resources';
 import { useCallback, useEffect, useState } from 'react';
 import { InstallPrompt } from './InstallPrompt';
@@ -69,16 +73,15 @@ const ADMIN: NavItem[] = [
   { key: '/admin/labs', label: '实验室与节次', icon: <HomeOutlined />, filled: <HomeOutlined /> },
   { key: '/admin/lab-floor-plan', label: '占用平面图', icon: <HomeOutlined />, filled: <HomeOutlined /> },
   { key: '/admin/class-portrait', label: '班级画像', icon: <TeamOutlined />, filled: <TeamOutlined /> },
-  { key: '/admin/courses', label: '开放实验', icon: <ExperimentOutlined />, filled: <ExperimentOutlined /> },
-  { key: '/admin/showcases', label: '成果管理', icon: <TrophyOutlined />, filled: <TrophyOutlined /> },
+  { key: '/admin/courses', label: '开放课管理', icon: <ExperimentOutlined />, filled: <ExperimentOutlined /> },
+  { key: '/admin/activities', label: '活动比赛管理', icon: <TrophyOutlined />, filled: <TrophyOutlined /> },
+  { key: '/admin/showcases', label: '成果', icon: <TrophyOutlined />, filled: <TrophyOutlined /> },
   { key: '/admin/feedback', label: '意见反馈', icon: <MessageOutlined />, filled: <MessageOutlined /> },
-  { key: '/admin/export', label: '数据导出', icon: <DownloadOutlined />, filled: <DownloadOutlined /> },
-  { key: '/admin/migration', label: '迁移核对', icon: <TeamOutlined />, filled: <TeamOutlined /> },
-  { key: '/admin/ai', label: 'AI 助手设置', icon: <ExperimentOutlined />, filled: <ExperimentOutlined /> },
-  { key: '/admin/mail', label: '邮件投递', icon: <MailOutlined />, filled: <MailOutlined /> },
+  // V2.7.10：账号设置从右上角移到侧栏；数据导出/迁移/教程/AI/邮件/系统设置
+  // 这些配置类入口全部收进设置中心，侧栏只留一个「设置」。
+  { key: '/admin/settings', label: '设置', icon: <SettingOutlined />, filled: <SettingOutlined /> },
   { key: '/admin/recycle-bin', label: '回收站', icon: <DeleteOutlined />, filled: <DeleteOutlined /> },
   { key: '/admin/showcase-deletions', label: '成果删除审核', icon: <DeleteOutlined />, filled: <DeleteOutlined /> },
-  { key: '/admin/guide', label: '教程文案', icon: <BookOutlined />, filled: <BookOutlined /> },
   { key: '__divider_v2', label: '', divider: true, icon: null, filled: null },
   { key: '/admin/v2/hub', label: '成长工作台', icon: <RiseOutlined />, filled: <RiseOutlined />, v2: true },
   { key: '/admin/v2/guide', label: '工作台教程', icon: <BookOutlined />, filled: <BookOutlined />, v2: true },
@@ -88,10 +91,16 @@ const TEACHER: NavItem[] = [
   { key: '/teacher/schedule', label: '我的课表', icon: <CalendarOutlined />, filled: <CalendarFilled /> },
   { key: '/teacher/reservations/new', label: '新建预约', icon: <FormOutlined />, filled: <FormOutlined /> },
   { key: '/teacher/requests/new', label: '代学生申请', icon: <FormOutlined />, filled: <FormOutlined /> },
-  { key: '/teacher/labs', label: '实验室实拍', icon: <HomeOutlined />, filled: <HomeOutlined /> },
   { key: '/teacher/lab-floor-plan', label: '占用平面图', icon: <HomeOutlined />, filled: <HomeOutlined /> },
   { key: '/teacher/class-portrait', label: '班级画像', icon: <TeamOutlined />, filled: <TeamOutlined /> },
+  // V2.6.5：成果 —— 给本班学生记成果、审公开申请，都在这一页
+  { key: '/teacher/showcases', label: '成果', icon: <TrophyOutlined />, filled: <TrophyOutlined /> },
+  // V2.6.5：我教的班 —— 确认自己的任教班级归属
+  { key: '/teacher/my-classes', label: '我教的班', icon: <TeamOutlined />, filled: <TeamOutlined /> },
+  { key: '/teacher/activities', label: '活动与比赛', icon: <TrophyOutlined />, filled: <TrophyOutlined /> },
   { key: '/teacher/feedback', label: '意见反馈', icon: <MessageOutlined />, filled: <MessageOutlined /> },
+  { key: '/teacher/settings', label: '设置', icon: <SettingOutlined />, filled: <SettingOutlined /> },
+  { key: '/teacher/recycle-bin', label: '回收站', icon: <DeleteOutlined />, filled: <DeleteOutlined /> },
   { key: '/teacher/showcase-deletions', label: '成果删除审核', icon: <DeleteOutlined />, filled: <DeleteOutlined /> },
   { key: '__divider_v2', label: '', divider: true, icon: null, filled: null },
   { key: '/teacher/v2/hub', label: '成长工作台', icon: <RiseOutlined />, filled: <RiseOutlined />, v2: true },
@@ -101,10 +110,16 @@ const TEACHER: NavItem[] = [
 const STUDENT: NavItem[] = [
   { key: '/student/home', label: '首页', icon: <DashboardOutlined />, filled: <DashboardFilled /> },
   { key: '/student/requests/new', label: '申请', icon: <FormOutlined />, filled: <FormOutlined /> },
-  { key: '/student/courses', label: '活动', icon: <ExperimentOutlined />, filled: <ExperimentOutlined /> },
+  { key: '/student/courses', label: '开放课报名', icon: <ExperimentOutlined />, filled: <ExperimentOutlined /> },
+  { key: '/student/activities', label: '活动与比赛', icon: <TrophyOutlined />, filled: <TrophyOutlined /> },
   { key: '/student/lab-floor-plan', label: '实验室占用', icon: <HomeOutlined />, filled: <HomeOutlined /> },
+  // V2.6.5：学生可以看自己班的成长画像
+  { key: '/student/class-portrait', label: '班级画像', icon: <TeamOutlined />, filled: <TeamOutlined /> },
   { key: '/student/showcases', label: '成果', icon: <TrophyOutlined />, filled: <TrophyOutlined /> },
+  // V2.6.4：学生专属成果页（申请公开、看审核状态与驳回原因）
+  { key: '/student/my-showcases', label: '我的成果', icon: <IdcardOutlined />, filled: <IdcardOutlined /> },
   { key: '/student/feedback', label: '反馈', icon: <MessageOutlined />, filled: <MessageOutlined /> },
+  { key: '/student/settings', label: '设置', icon: <SettingOutlined />, filled: <SettingOutlined /> },
   { key: '/student/recycle-bin', label: '我的回收站', icon: <DeleteOutlined />, filled: <DeleteOutlined /> },
   { key: '__divider_v2', label: '', divider: true, icon: null, filled: null },
   { key: '/student/v2/hub', label: '成长工作台', icon: <RiseOutlined />, filled: <RiseOutlined />, v2: true, mobileV2: true },
@@ -116,16 +131,26 @@ const MOBILE_LABEL: Record<string, string> = {
   '/teacher/schedule': '课表',
   '/teacher/reservations/new': '预约',
   '/teacher/requests/new': '代申请',
-  '/teacher/labs': '实拍',
   '/teacher/lab-floor-plan': '平面图',
   '/teacher/class-portrait': '画像',
+  '/teacher/showcases': '成果',
+  '/teacher/my-classes': '我教的班',
+  '/teacher/activities': '活动比赛',
   '/teacher/feedback': '反馈',
+  '/teacher/settings': '设置',
+  '/teacher/recycle-bin': '回收站',
+  '/admin/settings': '设置',
   '/student/home': '首页',
   '/student/requests/new': '申请',
-  '/student/courses': '活动',
+  '/student/courses': '开放课',
+  '/student/activities': '活动比赛',
+  '/admin/activities': '活动比赛',
   '/student/lab-floor-plan': '占用',
+  '/student/class-portrait': '画像',
   '/student/showcases': '成果',
+  '/student/my-showcases': '我的成果',
   '/student/feedback': '反馈',
+  '/student/settings': '设置',
   '/student/recycle-bin': '回收站',
   '/admin/v2/hub': '成长',
   '/student/v2/hub': '成长',
@@ -274,6 +299,8 @@ export function AppShell() {
             >
               菜单
             </Button>
+            <GlobalSearchBox />
+            <ConflictCalendarLauncher variant="text" />
             <span className="app-header-user">
               <span className="app-avatar">{(user?.name || roleLabel).slice(0, 1)}</span>
               <span className="app-header-user-name">
@@ -356,15 +383,6 @@ export function AppShell() {
             <Button
               type="text"
               className="touch"
-              icon={<MailOutlined />}
-              onClick={() => nav(`/${role === 'admin' ? 'admin' : role === 'teacher' ? 'teacher' : 'student'}/settings/mail`)}
-              aria-label="账号设置"
-            >
-              账号设置
-            </Button>
-            <Button
-              type="text"
-              className="touch"
               icon={<LogoutOutlined />}
               onClick={() => {
                 clearSession();
@@ -388,15 +406,16 @@ export function AppShell() {
             </div>
             <div className="app-footer-links">
               <Link to="/">公开首页</Link>
-              <Link to="/admin/home">工作台</Link>
+              <Link to={homePath(role, false)}>工作台</Link>
               <span>内网使用请遵守学校数据管理规定</span>
             </div>
           </div>
           <div className="app-footer-credits">
             <span>Copyright © 成都市第二十中学校</span>
-            <span className="footer-dev">
-              开发者 <strong>TyeNow</strong>
-            </span>
+            <div className="app-footer-credit-right">
+              <HomeThemeToggle />
+              <DeveloperCredit />
+            </div>
           </div>
         </footer>
         {role !== 'admin' ? (

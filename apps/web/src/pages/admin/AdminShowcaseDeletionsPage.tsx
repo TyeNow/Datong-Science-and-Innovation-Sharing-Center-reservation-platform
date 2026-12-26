@@ -5,6 +5,7 @@ import {
   type ShowcaseDeletionRequest,
 } from '../../services/showcase-deletions';
 import { useNavigate } from 'react-router-dom';
+import { getUser } from '../../stores/session';
 
 const STATUS_META: Record<string, { text: string; color: string }> = {
   pending: { text: '待审核', color: 'gold' },
@@ -69,7 +70,16 @@ export function AdminShowcaseDeletionsPage() {
             ]}
           />
           <Button size="small" onClick={() => void load()}>刷新</Button>
-          <Button size="small" type="link" onClick={() => navigate('/admin/recycle-bin')}>
+          <Button
+            size="small"
+            type="link"
+            onClick={() => {
+              // 这个页面教师和管理员共用：教师跳管理端回收站会被角色守卫挡到登录页。
+              // 按当前登录角色落到各自的回收站。
+              const role = getUser()?.role;
+              navigate(role === 'teacher' ? '/teacher/recycle-bin' : '/admin/recycle-bin');
+            }}
+          >
             去回收站恢复
           </Button>
         </Space>

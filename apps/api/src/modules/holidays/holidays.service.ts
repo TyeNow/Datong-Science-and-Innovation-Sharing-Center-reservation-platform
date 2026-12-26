@@ -197,19 +197,25 @@ export class HolidaysService {
    * 幂等：反复调用不会把截止日一路往后推（基准是提交时间，不是当前时间）。
    * 已经被误标逾期的申请，若新截止日还没到，同时撤销逾期标记。
    */
-  async resyncPendingDue() {
+  /**
+ * 重算在途申请的截止日，并撤销因「补录假期」而被误标的逾期。
+ *
+ * now 可注入：默认取当前时间；测试钉住固定时刻，
+ * 否则用例会随日历漂移（原本写死的日期一旦过期就假失败）。
+ */
+async resyncPendingDue(now: Date = new Date()) {
     const holidays = await this.holidayDates();
     const pending = await this.prisma.experimentRequest.findMany({
       where: { status: "pending", deletedAt: null },
       select: { id: true, createdAt: true, dueAt: true, slaOverdue: true },
     });
-    const now = Date.now();
+    const nowMs = now.getTime();
     let updated = 0;
     let restored = 0;
     for (const row of pending) {
       const next = addWorkdays(row.createdAt, SLA_WORKDAYS, holidays);
       const dueChanged = row.dueAt.getTime() !== next.getTime();
-      const shouldRestore = row.slaOverdue && next.getTime() > now;
+      const shouldRestore = row.slaOverdue && next.getTime() > nowMs;
       if (!dueChanged && !shouldRestore) continue;
       await this.prisma.experimentRequest.update({
         where: { id: row.id },

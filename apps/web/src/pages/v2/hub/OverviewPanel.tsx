@@ -1,32 +1,54 @@
 import { Button, Empty, Input, Space, Tag } from 'antd';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { v2extApi, type V2Row } from '../../../services/v2ext';
+import { searchKindLabel } from '../../../lib/search-kinds';
+import { resultPath, searchFeatures } from '../../../lib/search-index';
+import { getUser } from '../../../stores/session';
 import { LoadBox, Panel, StatCard, asList, asText, fmtDay, notifyErr, notifyOk, useLoader } from './HubCommon';
-
-const KIND_TEXT: Record<string, string> = {
-  project: '课题档案', quick: '随手记', cobuild: '班级共建',
-};
 
 export function OverviewPanel(props: { onNavigate: (tab: string) => void }) {
   const { data, loading, error, reload } = useLoader(() => v2extApi.overview(), []);
+  const nav = useNavigate();
+  const role = getUser()?.role ?? 'student';
   const [kw, setKw] = useState('');
+  const [query, setQuery] = useState(''); // 已提交检索的词，功能命中据此即时计算
   const [results, setResults] = useState<V2Row[] | null>(null);
   const [searching, setSearching] = useState(false);
+
+  // 功能命中（本地、即时），与后端数据一起展示；逐条计算跳转目标，跳不了的过滤掉。
+  const featureHits = useMemo(
+    () => (query.trim() ? searchFeatures(query, role, 6) : []),
+    [query, role],
+  );
+  const rows = useMemo(() => {
+    const merged = [...featureHits, ...(results ?? [])];
+    return merged
+      .map((r) => ({ r, href: resultPath(r, role) }))
+      .filter((x) => !!x.href);
+  }, [featureHits, results, role]);
 
   async function doSearch() {
     if (!kw.trim()) {
       setResults(null);
+      setQuery('');
       return;
     }
+    setQuery(kw.trim());
     setSearching(true);
     try {
       const r = await v2extApi.search(kw.trim());
       setResults(r.items);
     } catch (e) {
+      setResults([]); // 后端失败仍保留本地功能命中
       notifyErr(e instanceof Error ? e.message : '搜索失败');
     } finally {
       setSearching(false);
     }
+  }
+
+  function go(href: string) {
+    nav(href);
   }
 
   const cards = data?.cards ?? {};
@@ -64,10 +86,10 @@ export function OverviewPanel(props: { onNavigate: (tab: string) => void }) {
           </div>
         </Panel>
 
-        <Panel title="全局搜索" extra={<span className="meta">课题 / 随手记 / 共建</span>}>
+        <Panel title="全局搜索" extra={<span className="meta">功能 / 课题 / 随手记 / 共建 · 点击直达</span>}>
           <Space.Compact style={{ width: '100%' }}>
             <Input
-              placeholder="输入关键词，跨模块检索"
+              placeholder="输入功能名或关键词，回车检索"
               value={kw}
               allowClear
               onChange={(e) => setKw(e.target.value)}
@@ -78,14 +100,24 @@ export function OverviewPanel(props: { onNavigate: (tab: string) => void }) {
             </Button>
           </Space.Compact>
           <div className="v2hub-list" style={{ marginTop: 10, maxHeight: 230, overflow: 'auto' }}>
-            {results === null ? (
-              <div className="meta" style={{ padding: '12px 0' }}>输入关键词后回车，可一次检索课题档案、随手记与班级共建。</div>
-            ) : results.length === 0 ? (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有匹配内容" />
+            {results === null && !query.trim() ? (
+              <div className="meta" style={{ padding: '12px 0' }}>输入功能名或关键词后回车，可检索全部功能入口与业务内容，点击结果直接跳转。</div>
+            ) : rows.length === 0 ? (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有匹配的功能或内容" />
             ) : (
-              results.map((r, i) => (
-                <div className="v2hub-list-row" key={`${r.kind}-${r.id}-${i}`}>
-                  <Tag color="blue">{KIND_TEXT[asText(r.kind)] ?? asText(r.kind)}</Tag>
+              rows.map(({ r, href }, i) => (
+                <div
+                  className="v2hub-list-row"
+                  key={`${String(r.kind)}-${String(r.id)}-${i}`}
+                  role="button"
+                  tabIndex={0}
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => go(href!)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(href!); } }}
+                >
+                  <Tag color={r.kind === 'feature' ? 'gold' : 'blue'}>
+                    {r.kind === 'feature' ? '功能' : searchKindLabel(r.kind)}
+                  </Tag>
                   <span>{asText(r.title, '未命名')}</span>
                   <span className="meta">{asText(r.excerpt).slice(0, 40)}</span>
                 </div>

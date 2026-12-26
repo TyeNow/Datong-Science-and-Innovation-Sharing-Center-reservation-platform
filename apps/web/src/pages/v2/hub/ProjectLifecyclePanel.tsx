@@ -242,7 +242,7 @@ export function ProjectLifecyclePanel() {
         render: (_: unknown, p: Proposal) => (
           <span>
             {p.student_name}
-            {p.student_class ? <span style={{ color: '#8ea4b5' }}>（{p.student_class}）</span> : null}
+            {p.student_class ? <span style={{ color: 'var(--rp-muted)' }}>（{p.student_class}）</span> : null}
           </span>
         ),
       },
@@ -264,7 +264,7 @@ export function ProjectLifecyclePanel() {
         width: 120,
         render: (_: unknown, p: Proposal) => (
           <span>
-            {p.advisor_name ?? <span style={{ color: '#b0bcc8' }}>未申请</span>}
+            {p.advisor_name ?? <span style={{ color: 'var(--rp-muted)' }}>未申请</span>}
             {p.advisor_decided_at ? (
               <Tag color="green" style={{ marginLeft: 4 }}>
                 已确认
@@ -336,7 +336,7 @@ export function ProjectLifecyclePanel() {
         render: (_: unknown, t: Team) => (
           <span>
             {t.owner_name}
-            {t.owner_class ? <span style={{ color: '#8ea4b5' }}>（{t.owner_class}）</span> : null}
+            {t.owner_class ? <span style={{ color: 'var(--rp-muted)' }}>（{t.owner_class}）</span> : null}
           </span>
         ),
       },
@@ -347,7 +347,7 @@ export function ProjectLifecyclePanel() {
         key: 'cross',
         width: 70,
         render: (v: boolean | null) =>
-          v === null ? <span style={{ color: '#b0bcc8' }}>待审</span> : v ? (
+          v === null ? <span style={{ color: 'var(--rp-muted)' }}>待审</span> : v ? (
             <Tag color="purple">跨班</Tag>
           ) : (
             <Tag>同班</Tag>
@@ -845,7 +845,7 @@ function DefenseView(props: { data: { title: string; version_no: number; content
   return (
     <div>
       <h2 style={{ marginTop: 0 }}>{String(p.title ?? props.data.title)}</h2>
-      <div style={{ color: '#5b6b7a', marginBottom: 12 }}>
+      <div style={{ color: 'var(--rp-muted)', marginBottom: 12 }}>
         {String(p.student_name ?? '')} · {String(p.class_name ?? '')} · 导师{' '}
         {String(p.advisor_name ?? '未指定')} · 第 {props.data.version_no} 版快照
       </div>

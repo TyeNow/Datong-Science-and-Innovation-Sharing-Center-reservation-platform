@@ -4,7 +4,7 @@ import * as bcrypt from "bcryptjs";
 import { createHash } from "crypto";
 import { Errors } from "../../common/errors/app-error";
 import { mapPgError } from "../../common/errors/pg-error";
-import { normalizeGPrincipal, normalizeIdPrincipal, normalizeLoginPrincipal, studentPrincipal } from "../../common/utils/g-principal";
+import { normalizeGPrincipal, normalizeIdPrincipal, normalizeLoginPrincipal, studentPrincipal, idPrincipalIssueText } from "../../common/utils/g-principal";
 import { PrismaService } from "../../common/prisma/prisma.service";
 import {
   accountLoginLimiter,
@@ -18,7 +18,9 @@ import { AuthUser } from "../../common/guards/auth.types";
 import { AuthRepository } from "./auth.repository";
 import { WxService } from "./wx.service";
 import { ChangePasswordDto, LoginDto } from "./dto/login.dto";
+import { SubmitNicknameDto } from "./dto/nickname.dto";
 import { RegisterDto, RegistrationCredentialsDto, ResubmitRegistrationDto } from "./dto/registration.dto";
+import { ClassRegistryService } from "../classes/classes.service";
 
 @Injectable()
 export class AuthService {
@@ -27,6 +29,7 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly wx: WxService,
     private readonly prisma: PrismaService,
+    private readonly classes: ClassRegistryService,
   ) {}
 
   /**
@@ -138,7 +141,13 @@ export class AuthService {
       ? studentPrincipal(dto.class_name || "", dto.name)
       : normalizeIdPrincipal(dto.principal || "");
     if (!principal) {
-      throw Errors.validation(isStudent ? "请填写班级与姓名" : "账号应为 18 位身份证号码");
+      // 身份证失败有三种原因（格式 / 出生日期 / 校验位），分开说，
+      // 否则「校验位不对」会被说成「不是 18 位身份证号码」，误导用户。
+      throw Errors.validation(
+        isStudent
+          ? "请填写班级与姓名"
+          : idPrincipalIssueText(dto.principal || "") || "账号应为 18 位身份证号码",
+      );
     }
     await this.checkRegistrationRate(principal, ip);
     if (dto.password !== dto.confirm_password) throw Errors.validation("两次输入的密码不一致");
@@ -172,6 +181,16 @@ export class AuthService {
       return accepted;
     }
     try {
+      // 学生注册时顺手把班级主表里的同名班解析出来写进 class_id，
+      // 这样「老师只看本班学生」对新注册的账号立刻生效；
+      // 解析不到（班级主表还没建这个班）也不拦注册，留给管理员补。
+      //
+      // 这里对 classes 做了存在性判断：解析班级是「锦上添花」，
+      // 不能因为它出错就让人注册不了。
+      const classId =
+        isStudent && this.classes
+          ? await this.classes.resolveClassIdByName(className)
+          : null;
       await this.repo.createRegistration({
         principal,
         name: dto.name.trim(),
@@ -182,6 +201,7 @@ export class AuthService {
         mustChangePassword: autoApproved,
         registrationSubmittedAt: new Date(),
         className: className || null,
+        classId,
         grade: dto.grade?.trim() || null,
       });
       return accepted;
@@ -251,11 +271,15 @@ export class AuthService {
     // 两道闸：
     // 1) 账号 + IP 组合：挡住同 IP 的撞库与定向爆破；
     // 2) 纯账号（跨 IP）：挡住换 IP 绕过第一道的分布式爆破。
-    const hit = await loginLimiter.hit(this.loginKey(principal, ip));
+    // 两道闸互不依赖：并发打，把两次共享计数往返压到一次 RTT。
+    // 仍然 await 完再判断，任何一道超阈值都会挡住登录。
+    const [hit, accountHit] = await Promise.all([
+      loginLimiter.hit(this.loginKey(principal, ip)),
+      accountLoginLimiter.hit(this.accountKey(principal)),
+    ]);
     if (!hit.allowed) {
       throw Errors.loginRate();
     }
-    const accountHit = await accountLoginLimiter.hit(this.accountKey(principal));
     if (!accountHit.allowed) {
       throw Errors.loginRate("该账号登录尝试过于频繁，请稍后再试");
     }
@@ -265,22 +289,30 @@ export class AuthService {
     }
     const ok = await bcrypt.compare(dto.password, user.passwordHash);
     if (!ok) throw Errors.unauthorized("账号或密码错误");
-    await loginLimiter.reset(this.loginKey(principal, ip));
-    await accountLoginLimiter.reset(this.accountKey(principal));
-    // 中间件的登录凭据桶也在记这次尝试，成功后必须一并清掉：
-    // 否则正常用户（以及全量回归脚本）反复登录会被自己的全局闸挡住。
+    // 登录成功后要清三只桶、更新登录时间——四件事互不依赖，并发完成。
+    // 串行时这里是四次共享计数往返，叠加起来是登录慢的主要来源之一。
     // 这里用原始 dto.principal 拼 key，与中间件读到的请求体完全一致；
     // 不能用 normalizeLoginPrincipal 之后的 principal，两边规范化结果可能不同。
-    await globalAuthLimiter.reset(
-      authCredentialKey(`principal:${dto.principal.trim().toLowerCase()}`),
-    );
-    await this.repo.touchLogin(user.id);
-    const token = await this.jwt.signAsync({
-      sub: user.id,
-      role: user.role,
-      name: user.name,
-      token_ver: user.tokenVer,
-    });
+    await Promise.all([
+      loginLimiter.reset(this.loginKey(principal, ip)),
+      accountLoginLimiter.reset(this.accountKey(principal)),
+      // 中间件的登录凭据桶也在记这次尝试，成功后必须一并清掉：
+      // 否则正常用户（以及全量回归脚本）反复登录会被自己的全局闸挡住。
+      globalAuthLimiter.reset(
+        authCredentialKey(`principal:${dto.principal.trim().toLowerCase()}`),
+      ),
+      this.repo.touchLogin(user.id),
+    ]);
+    // 签 token 与查教师班级状态互不依赖，并发完成（教师登录少一次串行往返）。
+    const [token, classState] = await Promise.all([
+      this.jwt.signAsync({
+        sub: user.id,
+        role: user.role,
+        name: user.name,
+        token_ver: user.tokenVer,
+      }),
+      this.teacherClassState(user),
+    ]);
     let kiosk_session_id: string | undefined;
     if (dto.device_id) {
       const session = await this.repo.createKioskSession(user.id, dto.device_id);
@@ -298,19 +330,48 @@ export class AuthService {
         name: user.name,
         role: user.role,
         must_change_password: user.mustChangePassword,
+        ...classState,
       },
       kiosk_session_id,
     };
   }
 
+  /**
+   * 改密码。
+   *
+   * 教师在这次改密里必须把任教班级一起定下来。
+   *
+   * 为什么绑在一起：老师登录后不知道自己属于哪个班，
+   * 班级画像看不到、学生名单对不上、共建也发不到班里去 ——
+   * 与其放他进来之后再修，不如第一次就把这件事做完。
+   * 新注册的教师会被 PasswordChangeGuard 拦到改密页，这条路径就是主入口。
+   *
+   * 若管理员已经指派过归属，则以管理员的为准，老师的提交被忽略并回一句提示；
+   * 老师想改，只能找管理员（或者管理员改完后老师再确认）。
+   */
   async changePassword(actor: AuthUser, dto: ChangePasswordDto) {
     const user = await this.repo.findById(actor.id);
     if (!user) throw Errors.unauthorized();
     const ok = await bcrypt.compare(dto.old_password, user.passwordHash);
     if (!ok) throw Errors.validation("旧密码不正确");
+
+    let hint: string | undefined;
+    if (user.role === "teacher") {
+      // 用 teacherClassIds 而不是原始行数：指向已软删班级的归属不算数，
+      // 否则老师会卡在一个「有归属但那个班已经没了」的死角里。
+      const assigned = await this.classes.teacherClassIds(actor.id);
+      if (assigned.length === 0) {
+        const classIds = (dto.class_ids ?? []).filter((id) => Boolean(id));
+        if (!classIds.length) throw Errors.validation("请先选择您任教的班级");
+        await this.classes.setOwn(actor, { class_ids: classIds });
+      } else if (dto.class_ids?.length) {
+        hint = "任教班级已由管理员指派，本次提交的班级选择未生效";
+      }
+    }
+
     const hash = await bcrypt.hash(dto.new_password, 10);
     await this.repo.bumpTokenAndPassword(user.id, hash);
-    return { ok: true };
+    return { ok: true, ...(hint ? { message: hint } : {}) };
   }
 
   async me(actor: AuthUser) {
@@ -322,7 +383,57 @@ export class AuthService {
       name: user.name,
       role: user.role,
       must_change_password: user.mustChangePassword,
+      nickname: user.nickname ?? user.name,
+      nickname_status: user.nicknameStatus,
+      nickname_pending: user.nicknamePending ?? null,
+      nickname_reject_reason: user.nicknameRejectReason ?? null,
+      ...(await this.teacherClassState(user)),
     };
+  }
+
+  /**
+   * 学生提交昵称修改。
+   *
+   * 只写待审字段，不动 name —— 昵称会出现在成果署名等公开位置，
+   * 必须管理员点头才生效。审核期间仍可重新提交，后一次覆盖前一次。
+   */
+  async submitNickname(actor: AuthUser, dto: SubmitNicknameDto) {
+    if (actor.role !== "student") {
+      throw Errors.forbidden("仅学生可申请修改昵称");
+    }
+    const nickname = dto.nickname.trim();
+    if (nickname.length < 2 || nickname.length > 16) {
+      throw Errors.validation("昵称需为 2–16 个字");
+    }
+    // 昵称会出现在署名等位置，换行/控制字符会破坏排版，直接挡掉
+    if ([...nickname].some((ch) => ch.charCodeAt(0) < 32 && !/\s/.test(ch))) {
+      throw Errors.validation("昵称不能包含控制字符");
+    }
+    const result = await this.repo.submitNickname(actor.id, nickname);
+    if (result.count !== 1) throw Errors.notFound("用户不存在");
+    return {
+      nickname: nickname,
+      status: "pending",
+      message: "昵称已提交，等待管理员审核",
+    };
+  }
+
+  /**
+   * 教师的班级状态：还差哪些班要选、已经带了哪些班。
+   *
+   * 前端要靠它判断「这次改密要不要顺便选班级」——
+   * 首次登录时 PasswordChangeGuard 只放行 /auth/me 与 /classes/options，
+   * 老师查不到自己的归属记录，只能从这里拿判断依据。
+   */
+  private async teacherClassState(user: {
+    id: string;
+    role: string;
+  }): Promise<{ need_class_selection: boolean; teacher_class_ids: string[] }> {
+    if (user.role !== "teacher") {
+      return { need_class_selection: false, teacher_class_ids: [] };
+    }
+    const ids = await this.classes.teacherClassIds(user.id);
+    return { need_class_selection: ids.length === 0, teacher_class_ids: ids };
   }
 
   /** 登录成功后的统一响应体，Web 与小程序共用，避免两端字段含义漂移。 */
@@ -350,6 +461,7 @@ export class AuthService {
         name: user.name,
         role: user.role,
         must_change_password: user.mustChangePassword,
+        ...(await this.teacherClassState(user)),
       },
     };
   }

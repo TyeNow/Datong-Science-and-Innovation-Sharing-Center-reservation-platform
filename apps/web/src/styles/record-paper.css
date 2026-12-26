@@ -1,0 +1,899 @@
+/* ==========================================================================
+   V2.5.8 · 记录纸（Record Paper）
+   --------------------------------------------------------------------------
+   参考 wodniack.dev 的结构语言，但不搬它的朱红大色块：
+   · WORK    → 「如何预约」：perspective 40rem 的超大字 3D 长廊 + 编号项目列表
+   · ABOUT   → 「简介」等宽小标签 + 衬线正文；「开展情况」斜纹网格 + 遮罩揭示
+   · CONTACT → 页脚色块网格 + 圆形 TOP + 条形码
+   主题从首页提升到全站：html[data-theme] 决定亮暗，默认跟随系统，
+   首页 (.pub)、文章页、登录页 (.auth-page) 共用同一套 token。
+   删掉 main.tsx 里本文件的 import 即可整层回滚到蓝晒档案。
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. 全局 token：亮色是暖白记录纸，暗色是暗房里的同一张纸（暖墨，不是靛青）
+   -------------------------------------------------------------------------- */
+:root {
+  --rp-bg: #f2eee4;
+  --rp-surface: #eae4d6;
+  --rp-ink: #1d2a2c;
+  --rp-muted: #5e6f70;
+  --rp-line: #d2cab6;
+  --rp-line-strong: #b4aa94;
+  --rp-seal: #a4472f;      /* 朱砂：编号、焦点、印章 */
+  --rp-blue: #2f5c6a;      /* 普鲁士蓝：数字与线稿 */
+  --rp-head: #e9e3d5;
+  --rp-grid: rgba(29, 42, 44, 0.075);
+  /* 状态色：琥珀 / 绿 / 红。此前它们是一堆散落的浅蓝晒硬编码值，
+     暗色下「浅黄底 + 深棕字」直接翻车。这里给出成对的语义变量：
+     -bg 是极浅的底，-fg 是同色系的可读文字。 */
+  --rp-warn: #8a6415;
+  --rp-warn-bg: #f3e6c8;
+  --rp-warn-line: #e0cd9f;
+  --rp-success: #1f7a3d;
+  --rp-success-bg: #e6f2ea;
+  --rp-success-line: #bcdcc6;
+  --rp-danger: #b3261e;
+  --rp-danger-bg: #f7e3e1;
+  --rp-danger-line: #e6bcb8;
+  /* 反相面板（页头大色块）：亮色是墨底纸字，暗色是纸底墨字。
+     不能直接用 --rp-ink / --rp-bg —— 暗色下 --rp-ink 是浅色，
+     会凭空多出一块刺眼的白板。 */
+  --rp-panel: #1d2a2c;
+  --rp-panel-fg: #f2eee4;
+  --rp-serif: "Datong Serif", "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif;
+  --rp-sans: "Noto Sans SC", "Source Sans 3", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --rp-mono: "IBM Plex Mono", "Noto Sans SC", ui-monospace, monospace;
+}
+
+html[data-theme='dark'] {
+  --rp-bg: #1a1d1b;
+  --rp-surface: #242824;
+  --rp-ink: #ece7d9;
+  --rp-muted: #a3aca2;
+  --rp-line: #3b433d;
+  --rp-line-strong: #596259;
+  --rp-seal: #d08063;
+  --rp-blue: #9dbcc0;
+  --rp-head: #202420;
+  --rp-grid: rgba(236, 231, 217, 0.075);
+  /* 暗色下状态色反过来：底是深一档的墨，文字提亮，否则琥珀底会变成一块脏斑 */
+  --rp-warn: #e0bd77;
+  --rp-warn-bg: #322b1a;
+  --rp-warn-line: #5b4d2b;
+  --rp-success: #8fc79b;
+  --rp-success-bg: #1e2a20;
+  --rp-success-line: #38503d;
+  --rp-danger: #e5988f;
+  --rp-danger-bg: #2e1e1c;
+  --rp-danger-line: #573330;
+  --rp-panel: #242824;
+  --rp-panel-fg: #ece7d9;
+}
+
+/* --------------------------------------------------------------------------
+   2. 主题拨杆：首页顶栏与登录页页头共用一份样式
+   -------------------------------------------------------------------------- */
+.theme-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+}
+
+.pub.pub .theme-toggle,
+.auth-header .theme-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0;
+  margin-left: 0;
+  padding: 0;
+  height: 32px;
+  min-height: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--rp-line-strong);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--rp-muted);
+  font-family: var(--rp-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 220ms ease, transform 300ms ease;
+}
+.pub.pub .theme-toggle:hover,
+.auth-header .theme-toggle:hover {
+  border-color: var(--rp-seal);
+  transform: translateY(-1px);
+}
+.pub.pub .theme-toggle:focus-visible,
+.auth-header .theme-toggle:focus-visible,
+.theme-follow:focus-visible {
+  outline: 2px solid var(--rp-seal);
+  outline-offset: 3px;
+}
+.pub.pub .theme-toggle .pub-theme-track,
+.auth-header .theme-toggle .pub-theme-track {
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  /* 两档文字宽度可能不同，滑片按 flex 均分而不是按按钮宽度对半，避免压在缝上 */
+  width: calc((100% - 4px) / 2);
+  background: var(--rp-ink);
+  transition: transform 420ms cubic-bezier(0.19, 1, 0.22, 1);
+}
+.pub.pub .theme-toggle[data-theme='light'] .pub-theme-track,
+.auth-header .theme-toggle[data-theme='light'] .pub-theme-track {
+  transform: translateX(100%);
+}
+.pub.pub .theme-toggle .pub-theme-option,
+.auth-header .theme-toggle .pub-theme-option {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 0;
+  min-width: 0;
+  gap: 6px;
+  padding-inline: 9px;
+  color: var(--rp-muted);
+  transition: color 300ms ease;
+  white-space: nowrap;
+}
+.pub.pub .theme-toggle[data-theme='dark'] .pub-theme-option[data-slot='dark'],
+.pub.pub .theme-toggle[data-theme='light'] .pub-theme-option[data-slot='light'],
+.auth-header .theme-toggle[data-theme='dark'] .pub-theme-option[data-slot='dark'],
+.auth-header .theme-toggle[data-theme='light'] .pub-theme-option[data-slot='light'] {
+  color: var(--rp-bg);
+}
+.pub.pub .theme-toggle .pub-theme-tick,
+.auth-header .theme-toggle .pub-theme-tick {
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: 0;
+  border: 1px solid currentColor;
+  transform: rotate(45deg);
+  vertical-align: middle;
+}
+.pub.pub .theme-toggle[data-theme='dark'] .pub-theme-option[data-slot='dark'] .pub-theme-tick,
+.pub.pub .theme-toggle[data-theme='light'] .pub-theme-option[data-slot='light'] .pub-theme-tick,
+.auth-header .theme-toggle[data-theme='dark'] .pub-theme-option[data-slot='dark'] .pub-theme-tick,
+.auth-header .theme-toggle[data-theme='light'] .pub-theme-option[data-slot='light'] .pub-theme-tick {
+  background: currentColor;
+}
+
+.theme-follow {
+  flex: none;
+  padding: 5px 8px;
+  border: 1px solid var(--rp-line-strong);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--rp-muted);
+  font-family: var(--rp-mono);
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 220ms ease, border-color 220ms ease;
+}
+.theme-follow:hover { border-color: var(--rp-seal); color: var(--rp-seal); }
+.theme-follow[aria-pressed='true'] { color: var(--rp-seal); border-color: var(--rp-seal); }
+
+/* --------------------------------------------------------------------------
+   3. 首页 token 覆盖：把蓝晒档案整体换成记录纸，亮暗由 html 决定
+   -------------------------------------------------------------------------- */
+.pub.pub {
+  --bg: var(--rp-bg);
+  --surface: var(--rp-surface);
+  --fg: var(--rp-ink);
+  --muted: var(--rp-muted);
+  --border: var(--rp-line);
+  --hair: var(--rp-line);
+  --hair-hover: var(--rp-line-strong);
+  --hair-strong: var(--rp-line-strong);
+  --pub-card: var(--rp-surface);
+  --pub-card-2: var(--rp-bg);
+  --pub-line: color-mix(in srgb, var(--rp-ink) 16%, transparent);
+  --pub-line-strong: color-mix(in srgb, var(--rp-ink) 32%, transparent);
+  --pub-glow: color-mix(in srgb, var(--rp-blue) 12%, transparent);
+  --ink-accent: var(--rp-blue);
+  --ink-accent-2: var(--rp-ink);
+  --pub-warm: var(--rp-seal);
+  --arch-seal: var(--rp-seal);
+  --arch-grid: var(--rp-grid);
+  --arch-grid-strong: color-mix(in srgb, var(--rp-ink) 18%, transparent);
+  --arch-head: var(--rp-head);
+  --font-archive: var(--rp-serif);
+  --font-body: var(--rp-sans);
+  --font-mono: var(--rp-mono);
+  background: var(--rp-bg);
+  color: var(--rp-ink);
+}
+
+/* 顶栏：纸质磨砂，不用蓝晒靛底 */
+.pub.pub .pub-header {
+  background: color-mix(in srgb, var(--rp-head) 88%, transparent);
+  border-color: var(--rp-line-strong);
+}
+.pub.pub .pub-header.is-scrolled {
+  background: color-mix(in srgb, var(--rp-head) 96%, transparent);
+}
+/* 一键登录用「反相」而不是固定蓝底：亮色墨底纸字，暗色纸底墨字 */
+.pub.pub .pub-header .ant-btn-primary {
+  background: var(--rp-ink);
+  border-color: var(--rp-ink);
+  color: var(--rp-bg);
+}
+.pub.pub .pub-header .ant-btn-primary:hover {
+  background: var(--rp-seal);
+  border-color: var(--rp-seal);
+  color: #fff;
+}
+.pub.pub.is-light .pub-logo { filter: invert(1) brightness(0.28) sepia(0.1); }
+
+/* 首屏：纸张底色 + 细网格，标题与线稿都用普鲁士蓝 */
+.pub.pub .pub-intro {
+  background: linear-gradient(180deg, var(--rp-bg) 0%, color-mix(in srgb, var(--rp-bg) 94%, var(--rp-blue)) 100%);
+}
+.pub.pub .pub-gate-sheet { opacity: 0.36; }
+.pub.pub.is-light .pub-gate-sheet { opacity: 0.28; }
+
+/* 章节编号统一用朱砂，跟目标站的小标签同一职责 */
+.pub.pub .pub-section-head::before { color: var(--rp-seal); }
+
+/* --------------------------------------------------------------------------
+   4–5. 简介 + 如何预约：一段连续透视场景（参考 wodniack.dev 的 WORK/ABOUT）
+   整段只挂一个滚动动画：舞台从 -12° 转到 +6°，纸面随之回正；
+   四层「预约」沿 Z 轴由远及近，阅读路径就是穿过这条长廊。
+   纯 CSS 滚动驱动，不引 GSAP / Lenis（首页契约禁止动画库）。
+   -------------------------------------------------------------------------- */
+.pub.pub .pub-chamber {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  padding-block: clamp(64px, 9vw, 132px);
+  scroll-margin-top: 92px;
+}
+.pub.pub .pub-chamber-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pub.pub .pub-chamber-stage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  perspective: 640px;          /* 目标站 40rem = 640px */
+  perspective-origin: 50% 44%;
+  transform-style: preserve-3d;
+}
+@keyframes pub-chamber-turn {
+  from { transform: rotateY(-12deg) translate3d(-2%, 0, -6rem); }
+  to   { transform: rotateY(6deg) translate3d(2%, 0, -1rem); }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .pub.pub .pub-chamber-stage {
+      animation: pub-chamber-turn linear both;
+      animation-timeline: view();
+      animation-range: cover 0% cover 100%;
+    }
+  }
+}
+.pub.pub .pub-chamber-lane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding-block: 2%;
+  transform-style: preserve-3d;
+}
+
+/* --------------------------------------------------------------------------
+   V2.6.2 · 长廊里的线
+   这一段原本只有四层大字加一块纸面 —— 有透视、没有「线」。
+   目标站 wodniack.dev 的 WORK 段落靠的是一整面竖向分栏格 +
+   从中心发散的放射线，读起来像站在走廊尽头往里看。
+   这里补两层：
+     · pub-chamber-rays：消失点在 (50% 46%)，12 条等角放射线（SVG path）
+     · pub-chamber-cols：竖向分栏格，纸面遮住中段，只在两侧露出
+   两层都是 position:absolute 满幅，参与同一套 preserve-3d，
+   因此会随舞台的 rotateY 一起倾斜，纵深与四层大字是同一套变换。
+   -------------------------------------------------------------------------- */
+.pub.pub .pub-chamber-rays {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    /* 消失点：竖向分栏格在纸上留下的接触阴影 */
+    radial-gradient(
+      46% 34% at 50% 46%,
+      color-mix(in srgb, var(--rp-ink) 9%, transparent) 0%,
+      transparent 72%
+    ),
+    /* 放射线：从消失点向四周发散。用 repeating-conic-gradient 近似，
+       角度步长 7.5°（48 条），靠中心的一段更淡，模拟远处线密近处线疏。 */
+    repeating-conic-gradient(
+      from 0deg at 50% 46%,
+      color-mix(in srgb, var(--rp-ink) 15%, transparent) 0deg 0.4deg,
+      transparent 0.4deg 7.5deg
+    );
+  /* V2.7.10 · 中心淡出区从 62% 收到 38%：让放射线一直画到接近消失点，
+     收束关系才读得出来；同时整体提亮，避免「透视只有字号变化」。 */
+  mask-image: radial-gradient(58% 42% at 50% 46%, transparent 0 38%, #000 100%);
+  -webkit-mask-image: radial-gradient(58% 42% at 50% 46%, transparent 0 38%, #000 100%);
+  opacity: 0.92;
+}
+.pub.pub .pub-chamber-cols {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  /* V2.7.10 · 透视加强：等距竖线在 3D 空间里绕水平轴向后倒，
+     向画面上方 (50% 40%) 的消失点汇聚 —— 这才是参考站「站在走廊尽头往里看」
+     的纵深来源。此前这里是一排平行竖线，只有 stage 的 rotateY，几乎没有收束感。
+     perspective/rotateX 与 stage 的 rotateY 叠加成复合透视，不是两套各改各的。 */
+  transform: perspective(760px) rotateX(22deg);
+  transform-origin: 50% 40%;
+  /* 竖向分栏格：78px 一格，与首页网格同一套节律 */
+  background-image: repeating-linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--rp-ink) 46%, transparent) 0 1px,
+    transparent 1px 78px
+  );
+  /* 中段被纸面盖住，格子只从左右两侧露出来 */
+  mask-image: linear-gradient(90deg, #000 0 20%, transparent 38% 62%, #000 80% 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 0 20%, transparent 38% 62%, #000 80% 100%);
+}
+/* 长廊上下各一条地平线，给放射线一个落点 */
+.pub.pub .pub-chamber-cols::before,
+.pub.pub .pub-chamber-cols::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--rp-ink) 30%, transparent);
+}
+.pub.pub .pub-chamber-cols::before { top: 22%; }
+.pub.pub .pub-chamber-cols::after { bottom: 22%; }
+/* 字号要明显大于纸面宽度，两侧才漏得出来；Z 轴逐层后退制造纵深 */
+.pub.pub .pub-chamber-word {
+  display: block;
+  white-space: nowrap;
+  font-family: var(--rp-sans);
+  font-weight: 800;
+  line-height: 0.82;
+  letter-spacing: -0.08em;
+  /* 「预约」两字宽 ≈ 2em（含负字距）。桌面纸面宽 783px，字宽压到约 832px、整体居中，
+     两侧各漏约 64px；再窄就被纸面整个吞掉（实测 43rem 时右侧漏 378px、左侧反而被盖）。 */
+  font-size: clamp(24rem, 32vw, 31rem);
+  /* 字层宽 = 纸面宽，字按 2em 居中排；只靠字自身比纸面宽出一点来「露头」 */
+  width: 100%;
+  text-align: center;
+  color: var(--rp-ink);
+  /* 0.28 → 0.42：纸面现在真正挡住了字，只有两侧露出的窄条可见，
+     再淡就只剩一层雾，透视关系读不出来。 */
+  opacity: calc(0.28 + var(--r, 0) * 0.042);
+  /* 只沿 Z 轴前后错开。不再叠 translateX：字层已满宽，横向位移会被透视放大成几百像素，
+     把字整个推出画面（实测左侧被纸面吞掉 315px 即此因）。 */
+  transform: translate3d(0, 0, calc(var(--r, 0) * -11rem));
+}
+/* 纸面：绝对居中，比内容区略宽，抬到字前面；两侧露出的字才读得出来 */
+/* 纸面宽度走布局宽度的百分比（100% 来自绝对定位的舞台，不是被 transform 撑大的那层），
+   且永不超出视口：窄屏 100% 就是屏宽，两侧留 14px。百分比高度会随网格项塌陷，
+   所以用绝对居中 + 负半宽高。 */
+.pub.pub .pub-chamber-sheet {
+  --sheet-w: min(52rem, calc(100% - 28px));
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  /* 百分比边长解析的是舞台的布局尺寸（未被放大），窄屏自然收到屏宽 - 28px */
+  width: var(--sheet-w);
+  height: calc(100% - 8%);
+  /* 居中只用 top/left + translate(-50%,-50%)；同一 transform 里再叠 translateZ 会让
+     位移本身也被放大，纸面会整体偏出舞台（实测右移 177px、高出一截）。
+     V2.7.10 · 纸面刻意不做 rotateX：它属于 preserve-3d 舞台，一旦绕 X 轴倾斜，
+     底边会往 Z 负向钻到背景大字后面，字就透到正文上了（实测）。透视感交给
+     放射线汇聚 + 分栏格倾斜 + 大字后退，纸面保持平整以守住正文可读性。
+     卡片的「梯形嵌入感」改用 pub-chamber-body 上的 2D 梯形描边实现（见下方）。 */
+  transform: translate(-50%, -50%);
+}
+/* 纸面必须是「不透」的：不给底纹时字会从纸后面透出来并被读成深色背景 */
+.pub.pub .pub-chamber-paper {
+  position: absolute;
+  inset: 0;
+  background: var(--rp-bg);
+}
+/* 纸面与页底同色（记录纸就是一整张纸），靠内陷的描边与投影把它「抬」起来 */
+.pub.pub .pub-chamber-paper::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid color-mix(in srgb, var(--rp-ink) 20%, transparent);
+  box-shadow:
+    0 1px 0 0 color-mix(in srgb, var(--rp-ink) 8%, transparent) inset,
+    0 40px 90px -30px color-mix(in srgb, var(--rp-ink) 22%, transparent);
+  pointer-events: none;
+}
+.pub.pub .pub-chamber-body {
+  position: relative;
+  z-index: 2;
+  max-width: 46rem;
+  margin-inline: auto;
+  padding-inline: clamp(18px, 3vw, 44px);
+}
+.pub.pub .pub-chamber-tag {
+  display: inline-block;
+  margin: 0 0 clamp(20px, 3vw, 32px);
+  padding: 6px 14px;
+  background: var(--rp-ink);
+  color: var(--rp-bg);
+  font-family: var(--rp-mono);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+.pub.pub .pub-about-body { max-width: 58ch; }
+.pub.pub .pub-about-body p {
+  margin: 0 0 1.15em;
+  font-family: var(--rp-serif);
+  font-size: clamp(17px, 1.45vw, 21px);
+  line-height: 1.95;
+  letter-spacing: 0.02em;
+  color: var(--rp-ink);
+}
+.pub.pub .pub-about-facts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  margin-top: clamp(28px, 4vw, 46px);
+  padding: 1px;
+  border: 1px solid var(--rp-line-strong);
+  background: var(--rp-line);
+}
+.pub.pub .pub-about-facts > div {
+  padding: clamp(16px, 2.2vw, 26px);
+  background: var(--rp-bg);
+}
+.pub.pub .pub-about-facts strong {
+  display: block;
+  font-family: var(--rp-serif);
+  font-size: clamp(32px, 4.2vw, 54px);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--rp-blue);
+}
+.pub.pub .pub-about-facts span {
+  display: block;
+  margin-top: 10px;
+  font-family: var(--rp-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--rp-muted);
+}
+/* 两段之间不画分隔线：同一张纸，继续往下读 */
+.pub.pub .pub-chamber-work {
+  padding-top: clamp(44px, 6vw, 76px);
+  scroll-margin-top: 92px;
+}
+.pub.pub .pub-chamber-head {
+  margin-bottom: clamp(22px, 3vw, 34px);
+  padding-bottom: clamp(16px, 2vw, 24px);
+  border-bottom: 1px solid var(--rp-line-strong);
+}
+.pub.pub .pub-chamber-head h2 {
+  margin: 0;
+  font-family: var(--rp-serif);
+  font-size: clamp(26px, 3.2vw, 42px);
+  font-weight: 600;
+  line-height: 1.14;
+  letter-spacing: 0.02em;
+  color: var(--rp-ink);
+}
+.pub.pub .pub-chamber-note {
+  display: block;
+  margin-top: 10px;
+  font-family: var(--rp-mono);
+  font-size: 11px;
+  letter-spacing: 0.07em;
+  line-height: 1.7;
+  color: var(--rp-muted);
+}
+.pub.pub .pub-chamber .pub-steps {
+  display: block;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rp-line);
+}
+.pub.pub .pub-chamber .pub-steps li {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  grid-template-areas: 'no title' 'no text';
+  align-items: start;
+  gap: 4px clamp(12px, 2vw, 24px);
+  padding: clamp(15px, 1.9vw, 23px) 10px;
+  border: 0;
+  border-bottom: 1px solid var(--rp-line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transition: background-color 260ms ease, padding-left 260ms ease;
+}
+.pub.pub .pub-chamber .pub-steps li:hover {
+  padding-left: 20px;
+  background: color-mix(in srgb, var(--rp-surface) 70%, transparent);
+}
+.pub.pub .pub-chamber .pub-step-no {
+  grid-area: no;
+  padding-top: 6px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--rp-seal);
+}
+.pub.pub .pub-chamber .pub-steps h3 {
+  grid-area: title;
+  margin: 0;
+  font-family: var(--rp-serif);
+  font-size: clamp(21px, 2.3vw, 29px);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--rp-ink);
+}
+.pub.pub .pub-chamber .pub-steps p {
+  grid-area: text;
+  margin: 2px 0 0;
+  color: var(--rp-muted);
+  line-height: 1.75;
+}
+
+/* --------------------------------------------------------------------------
+   6. ABOUT awards → 开展情况：斜纹网格 + 遮罩揭示 + 超大数字
+      遮罩默认已揭示，JS 失效时数字照样可见（内容默认可见纪律）
+   -------------------------------------------------------------------------- */
+.pub.pub .pub-record {
+  scroll-margin-top: 92px;
+}
+/* V2.7.12 · 「开展情况」真正坐进透视长廊：不做独立实底，也不画分隔横线，
+   而是与 ABOUT / WORK 同一条 46rem 对齐线、透明地压在 pub-chamber-sheet 纸面上，
+   让背后的放射线与分栏格继续贯穿到这里 —— 统计数字是长廊尽头的一行刻度，
+   不是停在场外的一张卡片。z-index 只负责盖住 scene(z=0)，不涉及底色。 */
+.pub.pub .pub-chamber .pub-record {
+  position: relative;
+  z-index: 2;
+  width: min(100% - 36px, 46rem);
+  margin-inline: auto;
+  padding-block: clamp(8px, 1.5vw, 16px);
+  background: transparent;
+}
+/* V2.7.12 · 横向数据带：三项平铺成一行刻度，上下细线收边，
+   格子之间只留一条竖向分隔线。不再有斜纹底和厚方块 —— 长廊纸面本身就是底。 */
+.pub.pub .pub-record .pub-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-block: 1px solid var(--rp-line-strong);
+}
+.pub.pub .pub-record .pub-stats > div {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: center;
+  gap: clamp(8px, 1.2vw, 16px);
+  min-height: 0;
+  padding: clamp(16px, 2.4vw, 30px) clamp(10px, 1.6vw, 22px);
+  border: 0;
+  border-left: 1px solid var(--rp-line-strong);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.pub.pub .pub-record .pub-stats > div:first-child {
+  border-left: 0;
+}
+.pub.pub .pub-record .pub-stats > div::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: var(--rp-bg);
+  clip-path: polygon(100% 0, 100% 0, 100% 100%, 100% 100%);
+  transition: clip-path 900ms cubic-bezier(0.86, 0, 0.07, 1);
+  pointer-events: none;
+}
+.pub.pub.is-reveal-ready .pub-record[data-reveal]:not(.is-visible) .pub-stats > div::after {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+}
+.pub.pub .pub-record[data-reveal].is-visible .pub-stats > div::after {
+  clip-path: polygon(100% 0, 100% 0, 100% 100%, 100% 100%);
+}
+.pub.pub .pub-record .pub-stats strong {
+  font-family: var(--rp-serif);
+  font-size: clamp(38px, 4.4vw, 64px);
+  font-weight: 600;
+  line-height: 0.9;
+  font-variant-numeric: tabular-nums;
+  color: var(--rp-blue);
+}
+.pub.pub .pub-record .pub-stats span {
+  display: inline;
+  /* 横向数据带：标签与数字同一行，不因数字占位而折成竖排 */
+  white-space: nowrap;
+  font-family: var(--rp-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  line-height: 1.5;
+  color: var(--rp-muted);
+}
+
+/* --------------------------------------------------------------------------
+   7. 页脚：纸头色面板 + 底部署名行（V2.6.0：按反馈删除「找到我们」纸卡）
+   -------------------------------------------------------------------------- */
+.pub.pub .pub-footer {
+  background: var(--rp-head);
+  border-top: 1px solid var(--rp-line-strong);
+}
+.pub.pub .pub-footer-bottom {
+  font-family: var(--rp-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--rp-muted);
+}
+.pub.pub .pub-footer-foot-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.pub.pub .pub-footer .footer-dev {
+  border: 1px solid var(--rp-line-strong);
+  background: var(--rp-surface);
+  color: var(--rp-ink);
+  text-decoration: none;
+}
+.pub.pub .pub-footer .footer-dev strong { color: var(--rp-seal); }
+.pub.pub .pub-footer .footer-dev:hover { border-color: var(--rp-seal); color: var(--rp-seal); }
+.pub.pub .pub-footer .footer-dev:focus-visible { outline: 2px solid var(--rp-seal); outline-offset: 2px; }
+
+/* --------------------------------------------------------------------------
+   8. 登录 / 注册页：与首页同一张纸，页头带同一枚拨杆
+   -------------------------------------------------------------------------- */
+html .auth-page {
+  --bg: var(--rp-bg);
+  --surface: var(--rp-surface);
+  --fg: var(--rp-ink);
+  --muted: var(--rp-muted);
+  --border: var(--rp-line);
+  --accent: var(--rp-seal);
+  background: var(--rp-bg);
+  color: var(--rp-ink);
+}
+html .auth-header {
+  background: var(--rp-head);
+  color: var(--rp-ink);
+  border-bottom: 1px solid var(--rp-line-strong);
+}
+html .auth-brand,
+html .auth-back,
+html .auth-header-btn {
+  color: var(--rp-ink) !important;
+}
+html .auth-header-btn:hover { background: var(--rp-surface) !important; }
+html .auth-brand-divider { background: var(--rp-line-strong); }
+html[data-theme='light'] .auth-logo { filter: invert(1) brightness(0.28) sepia(0.1); }
+html[data-theme='dark'] .auth-logo { filter: none; }
+
+html .auth-kicker,
+html .auth-points li svg { color: var(--rp-seal); }
+html .auth-intro h1,
+html .auth-card h1 { color: var(--rp-ink); }
+html .auth-intro > p,
+html .auth-subtitle,
+html .auth-points li,
+html .auth-footnote { color: var(--rp-muted); }
+html .auth-intro::after { opacity: 0.3; }
+html[data-theme='light'] .auth-intro::after {
+  background-image: url('/brand/gate-sketch.webp');
+  mix-blend-mode: multiply;
+  opacity: 0.32;
+}
+html[data-theme='dark'] .auth-intro::after {
+  background-image: url('/brand/gate-lines.png');
+  opacity: 0.22;
+}
+
+html .auth-card,
+html .login-card {
+  background: var(--rp-surface);
+  border: 1px solid var(--rp-line-strong);
+  color: var(--rp-ink);
+  box-shadow: 0 18px 48px color-mix(in srgb, var(--rp-ink) 10%, transparent);
+}
+html .auth-card .ant-form-item-label > label { color: var(--rp-ink); }
+html .auth-card .ant-input,
+html .auth-card .ant-input-affix-wrapper,
+html .auth-card .ant-input-password {
+  background: var(--rp-bg);
+  border-color: var(--rp-line);
+  color: var(--rp-ink);
+}
+html .auth-card .ant-input::placeholder { color: var(--rp-muted); }
+html .auth-card .ant-input-prefix { color: var(--rp-muted); }
+html .auth-card .ant-btn-primary {
+  background: var(--rp-seal);
+  border-color: var(--rp-seal);
+  color: #fff;
+  box-shadow: none;
+}
+html .auth-card .ant-btn-primary:hover {
+  background: var(--rp-blue);
+  border-color: var(--rp-blue);
+}
+html .auth-card .ant-btn-default {
+  background: transparent;
+  border-color: var(--rp-line-strong);
+  color: var(--rp-ink);
+}
+html .auth-card .ant-btn-default:hover {
+  border-color: var(--rp-seal);
+  color: var(--rp-seal);
+}
+/* 身份切换与提示框：app.css 里是浅蓝 #eef4f8 / #f2f8fc，记录纸两套皮都要收回 token */
+html .login-role-switch {
+  border: 1px solid var(--rp-line);
+  border-radius: 2px;
+  background: var(--rp-surface);
+}
+html .login-role-switch button {
+  border: 1px solid transparent;
+  border-radius: 2px;
+  color: var(--rp-muted);
+}
+html .login-role-switch button.is-active {
+  background: var(--rp-bg);
+  border-color: var(--rp-line-strong);
+  color: var(--rp-ink);
+  box-shadow: none;
+}
+html .login-role-note {
+  border-radius: 2px;
+  border-left: 3px solid var(--rp-seal);
+  background: color-mix(in srgb, var(--rp-surface) 72%, transparent);
+  color: var(--rp-muted);
+}
+html .login-role-note strong,
+html .auth-links a { color: var(--rp-seal); }
+html .auth-divider { color: var(--rp-muted); }
+
+/* --------------------------------------------------------------------------
+   9. 降级与响应式
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .pub.pub .pub-chamber-stage { animation: none !important; transform: none !important; }
+  .pub.pub .pub-record .pub-stats > div::after {
+    transition: none !important;
+    clip-path: polygon(100% 0, 100% 0, 100% 100%, 100% 100%) !important;
+  }
+  .pub.pub .pub-chamber .pub-steps li,
+  .theme-follow,
+  .pub.pub .theme-toggle { transition: none !important; }
+}
+
+@media (max-width: 900px) {
+  .pub.pub .pub-chamber .pub-steps li { grid-template-columns: 1fr; grid-template-areas: 'no' 'title' 'text'; gap: 6px; }
+  .pub.pub .pub-record .pub-stats,
+  .pub.pub .pub-about-facts { grid-template-columns: 1fr; }
+  /* 窄屏纸面几乎占满屏宽，两侧只漏十几像素，大字读不出来。
+     改成更大的字号整幅垫在纸后，让它从纸的边缘成块露出。 */
+  .pub.pub .pub-chamber-word { font-size: clamp(15rem, 132vw, 26rem); opacity: 0.2; }
+  .pub.pub .pub-chamber-sheet { height: calc(100% - 4%); width: min(100% - 36px, 30rem); }
+  /* 窄屏纸面只有「屏宽 - 28px」，正文要让出纸面自己的留白，否则会溢到纸外 */
+  .pub.pub .pub-chamber-body { padding-inline: 26px; }
+  .theme-follow { font-size: 9px; padding: 4px 6px; }
+  .auth-header .theme-toggle { height: 32px; }
+  .auth-header .theme-toggle .pub-theme-option { padding-inline: 7px; font-size: 10px; }
+}
+
+/* ==========================================================================
+   V2.6.0 · 开屏：吉祥物线条勾勒 → 散开 → 首屏
+   覆盖 home-archive.css 的显影幕布（那块靛青底已不适用记录纸主题）
+   ========================================================================== */
+.pub.is-intro-ready .pub-curtain { display: none; }
+
+.pub-intro-gate-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  background: var(--rp-bg);
+  /* 2.02s 起走 520ms：整个开屏落在 2.6s 内收完，跟 TOTAL_MS 对得上 */
+  animation: pub-gate-out 520ms cubic-bezier(0.86, 0, 0.07, 1) 2.06s forwards;
+  will-change: clip-path, opacity;
+}
+.pub-intro-gate-layer .pub-intro-gate-inner {
+  position: relative;
+  width: min(46vmin, 320px);
+  aspect-ratio: 1;
+}
+.pub-intro-gate-layer .pub-intro-mark {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  animation: pub-gate-mark-away 620ms cubic-bezier(0.86, 0, 0.07, 1) 1.86s forwards;
+}
+/* 每一组线条：先画（dash 归零），再在散开阶段被甩出去 */
+.pub-intro-gate-layer .pub-intro-mark .pub-intro-line {
+  fill: none;
+  stroke: var(--rp-ink);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 900;
+  stroke-dashoffset: 900;
+  animation:
+    pub-gate-draw 900ms cubic-bezier(0.65, 0, 0.35, 1) forwards,
+    pub-gate-burst 620ms cubic-bezier(0.86, 0, 0.07, 1) 1.86s forwards;
+  animation-delay: calc(var(--g, 0) * 150ms), 1.86s;
+}
+/* 第二三组用普鲁士蓝、朱砂点一下，跟首页线稿语言一致 */
+.pub-intro-gate-layer .pub-intro-mark .pub-intro-line[style*='--g: 3'] { stroke: var(--rp-blue); }
+/* 双叶右手左脚用实色块，眼睛和电路圆点保留线；手的圆孔挖空（原图是镂空） */
+.pub-intro-gate-layer .pub-intro-mark .is-fill { fill: currentColor; fill-opacity: 0.16; }
+.pub-intro-gate-layer .pub-intro-mark .is-punch { fill: var(--rp-bg); stroke-width: 2; }
+
+@keyframes pub-gate-draw {
+  to { stroke-dashoffset: 0; }
+}
+/* 散开：按组往不同方向甩，越靠外甩得越远 */
+@keyframes pub-gate-burst {
+  0%   { opacity: 1; transform: translate3d(0, 0, 0); }
+  100% {
+    opacity: 0;
+    transform:
+      translate3d(calc((var(--g, 0) - 2.5) * 46px), calc((var(--g, 0) - 2.5) * -26px), 0)
+      scale(1.35);
+  }
+}
+@keyframes pub-gate-mark-away {
+  to { opacity: 0; transform: scale(1.12); }
+}
+@keyframes pub-gate-out {
+  to { clip-path: inset(0 0 100% 0); opacity: 0; }
+}
+/* 首屏在开屏撤走时浮起：位移很小，只是给一个「内容到了」的落点 */
+@keyframes pub-hero-rise {
+  from { opacity: 0; transform: translate3d(0, 14px, 0); }
+  to   { opacity: 1; transform: none; }
+}
+.pub:not(.is-intro-ready) .pub-hero-rise { opacity: 0; }
+.pub.is-intro-ready .pub-hero-rise {
+  animation: pub-hero-rise 620ms cubic-bezier(0.19, 1, 0.22, 1) both;
+  /* 每块顺着自己的高度错 90ms，不做无意义的固定序号延迟 */
+  animation-delay: calc(var(--rise, 0) * 90ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pub-intro-gate-layer { display: none !important; }
+  .pub:not(.is-intro-ready) .pub-hero-rise,
+  .pub.is-intro-ready .pub-hero-rise {
+    opacity: 1 !important;
+    animation: none !important;
+    transform: none !important;
+  }
+}

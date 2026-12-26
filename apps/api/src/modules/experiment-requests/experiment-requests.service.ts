@@ -9,6 +9,7 @@ import { requestHash } from "../../common/utils/hash";
 import { pageResult, parsePage } from "../../common/utils/pagination";
 import { resolveRange } from "../../common/utils/period-range";
 import { addWorkdays, SLA_WORKDAYS } from "../../common/utils/workdays";
+import { pickEnum } from "../../common/utils/validate";
 import { HolidaysService } from "../holidays/holidays.service";
 import { IdempotencyService } from "../idempotency/idempotency.service";
 import { LabsService } from "../labs/labs.service";
@@ -36,6 +37,15 @@ export class ExperimentRequestsService {
     const where: Prisma.ExperimentRequestWhereInput = { deletedAt: null };
     // 学生仅见自己的申请；教师与实验员可见全部（口径见 SPEC §6）
     if (actor.role === "student") where.userId = actor.id;
+    // V2.6.2：此前 status / sla_overdue 两个查询参数被静默忽略，
+    // 导致管理员工作台的「待审数」「超期数」实际是全部申请数。
+    const status = pickEnum(
+      query.status,
+      ["pending", "approved", "rejected", "withdrawn", "completed"] as const,
+      "状态筛选",
+    );
+    if (status) where.status = status;
+    if (query.sla_overdue === "true") where.slaOverdue = true;
     const [items, total] = await Promise.all([
       this.prisma.experimentRequest.findMany({
         where,
@@ -256,10 +266,13 @@ export class ExperimentRequestsService {
       const row = await tx.experimentRequest.findFirst({ where: { id, deletedAt: null } });
       if (!row) throw Errors.notFound("申请不存在");
       if (row.status !== "pending") throw Errors.conflict("仅待审申请可批准");
-      await tx.experimentRequest.update({
-        where: { id },
+      // 两人同时审核同一条时，只允许一个 CAS 成功；失败方拿到 409，
+      // 不会继续写时间线、通知和成长档案。
+      const claimed = await tx.experimentRequest.updateMany({
+        where: { id, deletedAt: null, status: "pending" },
         data: { status: "approved" },
       });
+      if (claimed.count !== 1) throw Errors.conflict("仅待审申请可批准");
       if (row.reservationId) {
         await tx.reservation.update({
           where: { id: row.reservationId },
@@ -314,14 +327,21 @@ export class ExperimentRequestsService {
       const row = await tx.experimentRequest.findFirst({ where: { id, deletedAt: null } });
       if (!row) throw Errors.notFound("申请不存在");
       if (row.status !== "pending") throw Errors.conflict("仅待审申请可驳回");
-      const updated = await tx.experimentRequest.update({
-        where: { id },
+      const claimed = await tx.experimentRequest.updateMany({
+        where: { id, deletedAt: null, status: "pending" },
         data: {
           status: "rejected",
           rejectReasonCode: dto.reason_code,
           rejectReasonDetail: dto.reason_detail ?? null,
         },
       });
+      if (claimed.count !== 1) throw Errors.conflict("仅待审申请可驳回");
+      const updated = {
+        ...row,
+        status: "rejected",
+        rejectReasonCode: dto.reason_code,
+        rejectReasonDetail: dto.reason_detail ?? null,
+      };
       if (row.reservationId) {
         await tx.reservation.update({
           where: { id: row.reservationId },
@@ -348,10 +368,12 @@ export class ExperimentRequestsService {
       if (!row) throw Errors.notFound("申请不存在");
       if (row.userId !== actor.id) throw Errors.forbidden();
       if (row.status !== "pending") throw Errors.conflict("仅待审申请可撤回");
-      const updated = await tx.experimentRequest.update({
-        where: { id },
+      const claimed = await tx.experimentRequest.updateMany({
+        where: { id, deletedAt: null, status: "pending" },
         data: { status: "withdrawn" },
       });
+      if (claimed.count !== 1) throw Errors.conflict("仅待审申请可撤回");
+      const updated = { ...row, status: "withdrawn" };
       if (row.reservationId) {
         await tx.reservation.update({
           where: { id: row.reservationId },

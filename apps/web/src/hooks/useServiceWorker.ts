@@ -18,16 +18,19 @@ export function useServiceWorker() {
     if (navigator.doNotTrack === '1') return;
 
     let reg: ServiceWorkerRegistration | null = null;
+    let updateTimer: number | undefined;
+    let onUpdateFound: (() => void) | undefined;
     const onControllerChange = () => {
       // 新 SW 接管页面时刷新一次，让用户拿到最新资源。
       window.location.reload();
     };
+    navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
 
     const register = async () => {
       try {
         reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
         if (reg.waiting) setUpdateReady(true);
-        reg.addEventListener('updatefound', () => {
+        onUpdateFound = () => {
           const sw = reg?.installing;
           if (!sw) return;
           sw.addEventListener('statechange', () => {
@@ -35,9 +38,10 @@ export function useServiceWorker() {
               setUpdateReady(true);
             }
           });
-        });
+        };
+        reg.addEventListener('updatefound', onUpdateFound);
         // 每小时检查一次更新（打开着的标签页也能拿到新版本）。
-        window.setInterval(() => {
+        updateTimer = window.setInterval(() => {
           void reg?.update();
         }, 60 * 60 * 1000);
       } catch {
@@ -47,14 +51,21 @@ export function useServiceWorker() {
 
     void register();
     return () => {
+      clearInterval(updateTimer);
+      if (reg && onUpdateFound) reg.removeEventListener('updatefound', onUpdateFound);
       navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
     };
   }, []);
 
   const applyUpdate = () => {
     navigator.serviceWorker.getRegistration().then((reg) => {
-      reg?.waiting?.postMessage('SKIP_WAITING');
-      window.location.reload();
+      const waiting = reg?.waiting;
+      if (!waiting) {
+        window.location.reload();
+        return;
+      }
+      // 只请求接管；真正刷新由 controllerchange 统一处理，避免连续刷新两次。
+      waiting.postMessage('SKIP_WAITING');
     });
   };
 

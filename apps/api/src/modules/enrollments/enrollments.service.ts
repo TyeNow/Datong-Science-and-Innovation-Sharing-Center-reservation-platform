@@ -43,7 +43,8 @@ export class EnrollmentsService {
    */
   async list(actor: AuthUser, courseId: string, query: Record<string, string | undefined>) {
     const { page, limit, skip } = parsePage(query.page, query.limit);
-    const where: Prisma.EnrollmentWhereInput = { courseId };
+    // 软删除的报名只留在回收站，不再出现在报名名单里（与其余模块约定一致）。
+    const where: Prisma.EnrollmentWhereInput = { courseId, deletedAt: null };
     if (actor.role === "student") where.userId = actor.id;
     const [items, total] = await Promise.all([
       this.prisma.enrollment.findMany({
@@ -151,7 +152,7 @@ export class EnrollmentsService {
   ) {
     return this.prisma.$transaction(async (tx) => {
       const row = await tx.enrollment.findFirst({
-        where: { id: enrollmentId, courseId },
+        where: { id: enrollmentId, courseId, deletedAt: null },
       });
       if (!row) throw Errors.notFound("报名不存在");
       const course = await tx.course.findFirst({ where: { id: courseId, deletedAt: null } });
@@ -184,8 +185,9 @@ export class EnrollmentsService {
         where: { id: courseId },
         data: { enrolledCount: { decrement: 1 } },
       });
+      // 候补转正只挑存活记录，避免把回收站里已软删除的候补"复活"。
       const wait = await tx.enrollment.findFirst({
-        where: { courseId, status: "waitlisted" },
+        where: { courseId, status: "waitlisted", deletedAt: null },
         orderBy: { createdAt: "asc" },
       });
       if (wait) {

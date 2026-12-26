@@ -2,7 +2,7 @@
 /**
  * 独立体验站构建器（GitHub Pages 静态演示版）
  *
- * 输入：apps/web/dist（V2.4.42 真实前端构建产物）
+ * 输入：apps/web/dist（V2.9.7 真实前端构建产物）
  * 输出：.demo-site/（可直接推送到 gh-pages 分支）
  *
  * 与生产环境完全隔离：不引用 dt.ty2c.com，不请求真实后端，
@@ -136,6 +136,24 @@ const DEMO_API = String.raw`(function () {
   var DEMO_USER = { id: 'demo-admin', principal: 'DEMO-001', name: '体验访客', role: 'admin', must_change_password: false, status: 'active' };
   var TOKEN = 'demo-only-token-not-for-production';
 
+  // V2.9.7 演示节次：与教师新建预约页的节次按钮一一对应
+  var PERIODS = [
+    { id: 'p1', name: '第 1 节', sort_no: 1, starts_local: '08:00', ends_local: '08:45' },
+    { id: 'p2', name: '第 2 节', sort_no: 2, starts_local: '08:55', ends_local: '09:40' },
+    { id: 'p3', name: '第 3 节', sort_no: 3, starts_local: '10:00', ends_local: '10:45' },
+    { id: 'p4', name: '第 4 节', sort_no: 4, starts_local: '10:55', ends_local: '11:40' },
+    { id: 'p5', name: '第 5 节', sort_no: 5, starts_local: '14:00', ends_local: '14:45' },
+    { id: 'p6', name: '第 6 节', sort_no: 6, starts_local: '14:55', ends_local: '15:40' },
+    { id: 'p7', name: '第 7 节', sort_no: 7, starts_local: '16:00', ends_local: '16:45' },
+    { id: 'p8', name: '第 8 节', sort_no: 8, starts_local: '16:55', ends_local: '17:40' }
+  ];
+  // 仅占用少量时段，保证「荐」角标与候补入口都能在体验站看到
+  var DEMO_RESERVATIONS = [
+    { id: 'demo-res-1', lab_id: 'lab-101', user_id: 'demo-teacher', user_name: '李老师', date: '2026-12-30', period_ids: ['p1', 'p2'], status: 'approved', source: 'teacher', starts_at: '2026-12-30T08:00:00+08:00', ends_at: '2026-12-30T09:40:00+08:00' },
+    { id: 'demo-res-2', lab_id: 'lab-401', user_id: 'demo-teacher', user_name: '刘老师', date: '2026-12-30', period_ids: ['p3'], status: 'approved', source: 'teacher', starts_at: '2026-12-30T10:00:00+08:00', ends_at: '2026-12-30T10:45:00+08:00' }
+  ];
+  var DEMO_WAITLIST = [];
+
   function page(items, url) {
     var p = 1, limit = 20;
     try {
@@ -175,7 +193,33 @@ const DEMO_API = String.raw`(function () {
       return { data: Object.assign({}, sc, { images: gallery }) };
     }
     if (method === 'GET' && clean === '/showcases') return { data: page(showcases, rawUrl) };
-    if (method === 'GET' && (clean === '/periods' || clean === '/holidays' || clean === '/equipment' || clean === '/equipment/options' || clean === '/rosters' || clean === '/journal' || clean === '/growth' || clean === '/projects' || clean === '/feedback' || clean === '/notifications/unread-count')) {
+    // V2.9.7 智能时段推荐：冷门节次优先，标记「荐」角标
+    if (method === 'GET' && clean === '/v2-ext/suite/recommend-slots') {
+      var slots = PERIODS.map(function (p, i) {
+        return Object.assign({}, p, { period_id: p.id, bookings: i < 3 ? 0 : 1, recommended: i < 3, reason: i < 3 ? '近期预约较少，更容易申请成功' : '' });
+      });
+      return { data: { lab_id: (body && body.lab_id) || 'lab-101', days: 30, slots: slots } };
+    }
+    // V2.9.7 全局搜索（业务数据演示；功能入口由前端本地索引提供）
+    if (method === 'GET' && clean === '/v2-ext/search') return { data: { items: [], total: 0 } };
+    // V2.9.7 候补排队：状态仅 waiting/promoted/cancelled，无签到字段
+    if (method === 'GET' && clean === '/reservations/waitlist') return { data: page(DEMO_WAITLIST, rawUrl) };
+    if (method === 'POST' && clean === '/reservations/waitlist') {
+      var wl = Object.assign({ id: 'demo-wl-' + Date.now(), status: 'waiting', created_at: new Date().toISOString() }, body || {});
+      DEMO_WAITLIST.push(wl);
+      return { data: wl };
+    }
+    if (method === 'POST' && clean.indexOf('/reservations/waitlist/') === 0) {
+      var wid = clean.split('/')[3];
+      DEMO_WAITLIST = DEMO_WAITLIST.filter(function (x) { return x.id !== wid; });
+      return { data: { id: wid, status: 'cancelled' } };
+    }
+    // 节次列表：教师新建预约页期待直接数组
+    if (method === 'GET' && clean === '/periods') return { data: PERIODS };
+    // 预约列表：用于时段占用与「荐」角标免遮挡判断
+    if (method === 'GET' && clean === '/reservations') return { data: page(DEMO_RESERVATIONS, rawUrl) };
+
+    if (method === 'GET' && (clean === '/holidays' || clean === '/equipment' || clean === '/equipment/options' || clean === '/rosters' || clean === '/journal' || clean === '/growth' || clean === '/projects' || clean === '/feedback' || clean === '/notifications/unread-count')) {
       if (clean === '/notifications/unread-count') return { data: { unread: 0 } };
       return { data: page([], rawUrl) };
     }
@@ -203,7 +247,7 @@ const DEMO_API = String.raw`(function () {
     }
     return originalFetch.apply(window, arguments);
   };
-  window.__DEMO_SITE__ = { repo: REPO, version: 'V2.4.42', mode: 'static-demo' };
+  window.__DEMO_SITE__ = { repo: REPO, version: 'V2.9.7', mode: 'static-demo' };
 })();
 `;
 
@@ -224,7 +268,7 @@ index = index
   .replace(/src="\/assets\//g, 'src="assets/')
   .replace(/href="\/assets\//g, 'href="assets/')
   .replace('  </head>', `    <script src="demo-api.js"></script>\n    <style>html,body{background:#0b0f14}.demo-badge{position:fixed;left:14px;bottom:14px;z-index:9999;padding:7px 12px;border-radius:999px;background:rgba(11,15,20,.82);border:1px solid rgba(143,179,201,.35);color:#e6e9ee;font:500 11px/1.4 system-ui,sans-serif;letter-spacing:.04em;backdrop-filter:blur(8px);pointer-events:none}.demo-badge b{color:#8fb3c9;font-weight:600}</style>\n  </head>`)
-  .replace('<div id="root"></div>', '<div id="root"></div>\n    <div class="demo-badge" aria-label="演示站点标识"><b>DEMO</b> · V2.4.42 演示数据</div>');
+  .replace('<div id="root"></div>', '<div id="root"></div>\n    <div class="demo-badge" aria-label="演示站点标识"><b>DEMO</b> · V2.9.7 演示数据</div>');
 
 fs.writeFileSync(path.join(OUT, 'index.html'), index);
 
@@ -240,9 +284,10 @@ fs.writeFileSync(
   `# 大同科创共享中心预约平台 · 独立体验站
 
 - 地址：https://tyenow.github.io/${REPO}/
-- 版本：V2.4.42
+- 版本：V2.9.7
 - 说明：本体验站由真实前端构建产物 \`apps/web/dist\` 生成，所有 \`/api/v1/*\` 请求由 \`demo-api.js\` 在浏览器内以演示数据应答，**不连接生产数据库、不使用 dt.ty2c.com**。
 - 登录：任意账号密码均可进入演示控制台（默认体验访客为实验员角色，可浏览各角色界面；写入操作只改变前端状态，不会持久化到服务器）。
+- V2.9.7 新增功能演示：预约候补排队、智能时段推荐（「荐」角标）、成长档案导出入口、全局搜索（功能直达）、OpenAPI 文档说明；演示数据均为浏览器内模拟，与生产库无关。
 - 重新生成：在本地源码根目录执行 \`node scripts/build-demo-site.mjs\`，再把 \`.demo-site/\` 内容推送到 \`gh-pages\` 分支。
 `,
 );

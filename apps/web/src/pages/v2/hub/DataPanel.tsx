@@ -380,7 +380,7 @@ export function DataPanel() {
                 { title: '班级', dataIndex: 'name' },
                 { title: '前测', dataIndex: 'pre' },
                 { title: '后测', dataIndex: 'post' },
-                { title: '增值', dataIndex: 'gain', render: (v: number) => <span style={{ color: v >= 0 ? '#2e7d5b' : '#c0392b' }}>{v > 0 ? `+${v}` : v}</span> },
+                { title: '增值', dataIndex: 'gain', render: (v: number) => <span style={{ color: v >= 0 ? 'var(--rp-success)' : 'var(--rp-danger)' }}>{v > 0 ? `+${v}` : v}</span> },
                 { title: '样本', dataIndex: 'n' },
               ]}
             />

@@ -34,10 +34,12 @@ describe('V2.4.38 · 内容顺序：成果 → 实验室 → 开放课程（最�
     expect(labs).toBeLessThan(courses);
   });
 
-  it('开放课程是 main 里最后一个带锚点的内容分区', () => {
-    const mainBody = page.slice(page.indexOf('<main id="pub-main"'), page.indexOf('</main>'));
-    const ids = [...mainBody.matchAll(/id="(pub-[a-z]+)"/g)].map((m) => m[1]);
-    expect(ids[ids.length - 1]).toBe('pub-courses');
+  it('V2.7.11：开放课程移到透视组之前、实验室之后', () => {
+    const labs = page.indexOf('id="pub-labs"');
+    const courses = page.indexOf('id="pub-courses"');
+    const about = page.indexOf('id="pub-about"');
+    expect(labs).toBeLessThan(courses);
+    expect(courses).toBeLessThan(about);
   });
 
   it('导航顺序与页面顺序一致，且首屏主 CTA 指向成果', () => {
@@ -116,7 +118,8 @@ describe('V2.4.38 · 参考站交互模式逐条落地', () => {
     expect(page).toContain('pub-marquee-group');
     expect(motion).toContain('@keyframes pub-marquee-scroll');
     expect(motion).toContain('translate3d(-50%, 0, 0)');
-    expect(motion).toContain('animation-play-state: paused');
+    // V2.7.11：hover 不再暂停，鼠标停留时也匀速无缝循环
+    expect(motion).not.toContain('animation-play-state: paused');
   });
 
   it('滚动驱动：装饰层视差、鼠标跟随光晕、方向感知顶栏、scroll spy', () => {

@@ -1,5 +1,5 @@
 import { Alert, Button, Checkbox, DatePicker, Form, Input, Modal, Select, Table, Tag, message } from 'antd';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState } from '../../components/EmptyState';
 import { SafetyNoticeContent } from '../../components/SafetyNotice';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -25,6 +25,12 @@ export function StudentRequestNewPage() {
   const [stageFilter, setStageFilter] = useState<string>();
   const [subjectFilter, setSubjectFilter] = useState<string>();
   const [form] = Form.useForm();
+  // V2.7.13 · 提交 in-flight 锁，防双击产生重复申请
+  const submitting = useRef(false);
+  const [busy, setBusy] = useState(false);
+  // 撤回是行级操作：同一时刻只处理一条，ref 保住同步锁，state 驱动按钮 loading。
+  const withdrawingRef = useRef<string | null>(null);
+  const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
 
   const watchedLabId = Form.useWatch('lab_id', form);
   const watchedLinks = Form.useWatch('equipment_link_ids', form) as string[] | undefined;
@@ -38,6 +44,27 @@ export function StudentRequestNewPage() {
     setLabs(l.items);
     setPeriods(p);
     setMine(r.items);
+  }
+
+  async function withdraw(id: string) {
+    if (withdrawingRef.current) return;
+    withdrawingRef.current = id;
+    setWithdrawingId(id);
+    try {
+      await requestsApi.withdraw(id);
+      // 撤回成功后列表刷新失败不能伪装成“撤回失败”，否则用户会重复点击。
+      try {
+        await load();
+        message.success('已撤回申请');
+      } catch {
+        message.warning('已撤回申请，列表刷新失败，请稍后重新打开本页');
+      }
+    } catch (e) {
+      message.error(e instanceof ApiError ? e.message : '撤回失败，请稍后再试');
+    } finally {
+      withdrawingRef.current = null;
+      setWithdrawingId(null);
+    }
   }
 
   useEffect(() => {
@@ -139,14 +166,26 @@ export function StudentRequestNewPage() {
         form={form}
         layout="vertical"
         onFinish={async (v) => {
+          if (submitting.current) return;
+          submitting.current = true;
+          setBusy(true);
+          const clientToken = newClientToken();
           try {
             await requestsApi.create({
               lab_id: v.lab_id,
               date: v.date.format('YYYY-MM-DD'),
               period_ids: v.period_ids,
               title: v.title,
-              description: `课题指导教师 ${v.advisor} 器材 ${selectedNames.join('、')}\n${v.description ?? ''}`,
-              client_token: newClientToken(),
+              // 指导教师是选填，留空时不要拼出「undefined」
+              description: [
+                v.advisor ? `课题指导教师 ${v.advisor}` : '',
+                `器材 ${selectedNames.join('、')}`,
+                v.description ?? '',
+              ]
+                .filter(Boolean)
+                .join('\n'),
+
+              client_token: clientToken,
               equipment_link_ids: v.equipment_link_ids ?? [],
               safety_ack: Boolean(v.safety_ack),
             });
@@ -155,14 +194,18 @@ export function StudentRequestNewPage() {
             await load();
           } catch (e) {
             message.error(e instanceof ApiError ? e.message : '提交失败');
+          } finally {
+            // 提交后仍留在本页，成功与失败都要释放锁，否则第二次提交被永久拦住
+            submitting.current = false;
+            setBusy(false);
           }
         }}
       >
         <Form.Item name="title" label="课题" rules={[{ required: true }]}>
           <Input />
         </Form.Item>
-        <Form.Item name="advisor" label="课题指导教师" rules={[{ required: true }]}>
-          <Input placeholder="本次课题的指导教师，与实验室指导老师可以不同" />
+        <Form.Item name="advisor" label="课题指导教师">
+          <Input placeholder="选填：本次课题的指导教师，与实验室指导老师可以不同" />
         </Form.Item>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <Select
@@ -244,7 +287,7 @@ export function StudentRequestNewPage() {
             }
           />
         ) : null}
-        <Button type="primary" htmlType="submit" className="touch" disabled={!agreed}>
+        <Button type="primary" htmlType="submit" className="touch" loading={busy} disabled={!agreed || busy}>
           提交申请
         </Button>
       </Form>
@@ -279,10 +322,9 @@ export function StudentRequestNewPage() {
                 r.status === 'pending' ? (
                   <Button
                     className="touch"
-                    onClick={async () => {
-                      await requestsApi.withdraw(r.id);
-                      await load();
-                    }}
+                    loading={withdrawingId === r.id}
+                    disabled={withdrawingId !== null}
+                    onClick={() => void withdraw(r.id)}
                   >
                     撤回
                   </Button>

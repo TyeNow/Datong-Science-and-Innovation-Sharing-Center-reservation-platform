@@ -30,17 +30,19 @@ describe('占用平面图与班级画像已拆出成长工作台', () => {
     expect(hub).toContain('<Navigate');
   });
 
-  it('三端都注册了独立路由，学生端没有班级画像', () => {
+  it('三端都注册了独立路由；学生端也有班级画像（只看自己班）', () => {
     expect(app.match(/path="lab-floor-plan"/g)).toHaveLength(3);
-    expect(app.match(/path="class-portrait"/g)).toHaveLength(2);
-    expect(app.slice(app.indexOf('path="/student"'))).not.toContain('path="class-portrait"');
+    // V2.6.5：学生可以看自己班的成长画像，所以是三端而不是两端
+    expect(app.match(/path="class-portrait"/g)).toHaveLength(3);
+    // 学生端那一条必须传 mode="student"，否则会渲染成教师视角
+    expect(app).toContain('<ClassPortraitPage mode="student" />');
   });
 
   it('三套侧边栏菜单都有入口，窄屏短标签也补齐了', () => {
     for (const key of [
       '/admin/lab-floor-plan', '/admin/class-portrait',
       '/teacher/lab-floor-plan', '/teacher/class-portrait',
-      '/student/lab-floor-plan',
+      '/student/lab-floor-plan', '/student/class-portrait',
     ]) {
       expect(shell).toContain(`'${key}'`);
     }

@@ -3,6 +3,7 @@ import { Prisma } from "../../generated/prisma";
 import { Errors } from "../../common/errors/app-error";
 import { AuthUser } from "../../common/guards/auth.types";
 import { PrismaService } from "../../common/prisma/prisma.service";
+import { ClassRegistryService } from "../classes/classes.service";
 import { currentSchoolYear } from "./v2-rubric-presets";
 
 type Q = Record<string, string | undefined>;
@@ -43,7 +44,10 @@ function pct(v: number, max: number): number {
  */
 @Injectable()
 export class ClassPortraitService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly classes: ClassRegistryService,
+  ) {}
 
   private async rows<T extends Row = Row>(sql: Prisma.Sql): Promise<T[]> {
     return this.prisma.$queryRaw<T[]>(sql);
@@ -60,14 +64,43 @@ export class ClassPortraitService {
     return str(q.school_year, 16) || currentSchoolYear();
   }
 
+  /** 学生自己所在班的班级名（没分班返回空串）。 */
+  private async ownClassName(studentId: string): Promise<string> {
+    const rows = await this.rows<Row>(Prisma.sql`
+      SELECT class_name FROM users WHERE id = ${studentId}::uuid AND role='student'
+    `);
+    return str(rows[0]?.class_name);
+  }
+
   /**
    * 班级列表：每个班的人数、课题数、实验记录数、器材种类数。
-   * 教师只能看到自己带的班（users.class_name 命中自己的 class_name），
-   * 管理员看全部。
+   *
+   * 管理员看全部；教师只看到自己带的班。
+   *
+   * 这里以前是直接 GROUP BY u.class_name 返回全校所有班，
+   * 等于任何教师都能拿到全校班级清单 —— 现在把可访问班级收敛成白名单再进 SQL，
+   * 让过滤发生在数据出口而不是前端。
+   *
+   * 白名单口径来自 teacher_classes（老师带的班），不来自 users.class_name ——
+   * 老师那格放的是教研组，用它过滤会把教研组当成班级。
    */
   async listClasses(actor: AuthUser, q: Q) {
-    this.assertStaff(actor);
     const year = this.scopeYear(q);
+    // 学生只看自己班：不是「不给看」，而是只给这一班。
+    // 班级成长画像本就是「我们班长成什么样」的问题，
+    // 学生看不到自己班的话，这个功能对他们等于不存在。
+    const ownClass =
+      actor.role === "student" ? await this.ownClassName(actor.id) : null;
+    const allowed =
+      actor.role === "admin"
+        ? null
+        : actor.role === "student"
+          ? ownClass
+            ? [ownClass]
+            : []
+          : await this.classes.teacherClassNames(actor.id);
+    // 一个班都不带 → 直接返回空，别把「无限制」的条件漏进 SQL。
+    if (allowed && allowed.length === 0) return { school_year: year, items: [] };
     const rows = await this.rows<Row>(Prisma.sql`
       SELECT u.class_name,
              count(*)::int AS students,
@@ -81,6 +114,7 @@ export class ClassPortraitService {
         FROM users u
        WHERE u.role = 'student' AND u.deleted_at IS NULL
          AND u.class_name IS NOT NULL AND btrim(u.class_name) <> ''
+         ${allowed ? Prisma.sql`AND u.class_name IN (${Prisma.join(allowed.map((n) => Prisma.sql`${n}`), ", ")})` : Prisma.empty}
        GROUP BY u.class_name
        ORDER BY u.class_name
     `);
@@ -99,6 +133,7 @@ export class ClassPortraitService {
   /**
    * 班级画像详情。
    * 学生角色：只返回自己那一行 + 班级聚合（不含同班同学明细）。
+   * 教师角色：只能看自己带的班。
    */
   async classPortrait(actor: AuthUser, q: Q) {
     const year = this.scopeYear(q);
@@ -116,6 +151,17 @@ export class ClassPortraitService {
       if (str(own[0]?.class_name) !== className) {
         throw Errors.forbidden("只能查看自己所在班级的成长画像");
       }
+    }
+
+    // 教师只能看自己带的班。
+    // 以前这里不校验归属，class_name 是自由传参 —— 任何教师改一下参数
+    // 就能把别班学生的实验记录、失败复盘、课题进度翻个底朝天。
+    if (actor.role === "teacher") {
+      await this.classes.assertClassAccess(
+        actor,
+        className,
+        "只能查看自己所带班级的成长画像",
+      );
     }
 
     // ---- 1. 学生逐人指标 ----
@@ -337,6 +383,15 @@ export class ClassPortraitService {
     `);
     const className = str(rows[0]?.class_name);
     if (!className) throw Errors.notFound("该学生没有班级信息");
+    // 教师只能查自己带的班里的学生 —— 越权查法在这里先挡住，
+    // 提示也要说清楚是「位置」而不是「画像」。
+    if (actor.role === "teacher") {
+      await this.classes.assertClassAccess(
+        actor,
+        className,
+        "只能查看自己所带班级学生的位置",
+      );
+    }
     const portrait = await this.classPortrait(actor, {
       class_name: className,
       school_year: year,

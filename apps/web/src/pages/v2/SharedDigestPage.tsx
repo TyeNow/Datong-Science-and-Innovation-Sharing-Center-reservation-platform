@@ -1,4 +1,5 @@
 import { Alert, Button, Empty, Input, Radio, Space, Spin, Table, Tag } from 'antd';
+import { DeveloperCredit } from '../../components/DeveloperCredit';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { SafetyCertificateOutlined } from '../../icons';
@@ -223,7 +224,7 @@ export function SharedDigestPage() {
         </Spin>
         <div className="v2-shared-foot">
           <SafetyCertificateOutlined /> 本页面只展示该生自己的成长轨迹，不含分数、排名与他人数据；请勿转发。
-          <span>开发者 TyeNow · Copyright © 成都市第二十中学校</span>
+          <DeveloperCredit variant="inline" />
         </div>
       </div>
     </div>

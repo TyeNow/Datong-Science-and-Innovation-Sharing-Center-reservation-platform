@@ -6,6 +6,8 @@
  *  2. **未验证 / 未开通知的邮箱一律不发** —— 防止系统被当成发信跳板；
  *  3. **验证码校验严格** —— 错码、过期、超次数都不放行。
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { MailService } from '../../src/modules/mail/mail.service';
 import { MailAccountService } from '../../src/modules/mail/mail-account.service';
 import {
@@ -257,5 +259,18 @@ describe('V2.1 · 邮件通道', () => {
       });
       expect(tpl.html).toContain('不含任何横向比较');
     });
+  });
+
+  it('验证码重发间隔为 20 秒（用户要求 15–30 秒内）', () => {
+    const src = readFileSync(
+      resolve(__dirname, '../../src/modules/mail/mail-account.service.ts'),
+      'utf8',
+    );
+    const match = src.match(/RESEND_INTERVAL_MS\s*=\s*(\d+)\s*\*\s*(\d+)/);
+    expect(match).not.toBeNull();
+    const ms = Number(match![1]) * Number(match![2]);
+    expect(ms).toBe(20 * 1000);
+    expect(ms).toBeGreaterThanOrEqual(15 * 1000);
+    expect(ms).toBeLessThanOrEqual(30 * 1000);
   });
 });

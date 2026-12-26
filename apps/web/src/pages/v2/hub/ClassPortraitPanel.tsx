@@ -135,7 +135,14 @@ function GroupRadar(props: { values: Record<string, number>; color?: string }) {
   );
 }
 
-export function ClassPortraitPanel() {
+/**
+ * @param mode 'student' 时是学生视角：
+ *   - 班级固定为自己班，不给下拉（后端也只给这一班）；
+ *   - 隐藏「学生逐人明细」——学生不该看到同学的逐人数据；
+ *   - 保留班级聚合与曲线，那是「我们班整体长成什么样」。
+ */
+export function ClassPortraitPanel(props: { mode?: 'staff' | 'student' } = {}) {
+  const isStudent = props.mode === 'student';
   const [className, setClassName] = useState<string>('');
 
   const classes = useLoader<{ school_year: string; items: ClassSummary[] }>(
@@ -197,19 +204,21 @@ export function ClassPortraitPanel() {
       <Panel
         title="班级成长画像"
         extra={
-          <Space>
-            <Select
-              style={{ minWidth: 180 }}
-              placeholder="选择班级"
-              value={current || undefined}
-              loading={classes.loading}
-              onChange={(v) => setClassName(v)}
-              options={(classes.data?.items ?? []).map((c) => ({
-                value: c.class_name,
-                label: `${c.class_name}（${c.students} 人）`,
-              }))}
-            />
-          </Space>
+          isStudent ? null : (
+            <Space>
+              <Select
+                style={{ minWidth: 180 }}
+                placeholder="选择班级"
+                value={current || undefined}
+                loading={classes.loading}
+                onChange={(v) => setClassName(v)}
+                options={(classes.data?.items ?? []).map((c) => ({
+                  value: c.class_name,
+                  label: `${c.class_name}（${c.students} 人）`,
+                }))}
+              />
+            </Space>
+          )
         }
       >
         <LoadBox loading={classes.loading} error={classes.error} onRetry={classes.reload}>
@@ -294,6 +303,7 @@ export function ClassPortraitPanel() {
             )}
           </Panel>
 
+          {isStudent ? null : (
           <Panel title="学生逐人明细" style={{ marginTop: 12 }}>
             {pdata.students.length === 0 ? (
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="本班还没有学生数据" />
@@ -308,6 +318,7 @@ export function ClassPortraitPanel() {
               />
             )}
           </Panel>
+          )}
 
           <Alert
             style={{ marginTop: 12 }}

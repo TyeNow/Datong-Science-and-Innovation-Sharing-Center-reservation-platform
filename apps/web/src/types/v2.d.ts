@@ -180,6 +180,18 @@ export interface V2Report {
   narrative: string;
   generated_at: string;
   shared?: boolean;
+  /**
+   * V2.6.5 · 自定义报告章节（教师评语、学生自评、家长寄语、下阶段计划）。
+   *
+   * is_html 区分富文本与纯文本：历史章节是纯文本，不能当 HTML 渲染。
+   */
+  sections?: Array<{
+    section_key: string;
+    title: string;
+    body: string | null;
+    is_html?: boolean;
+    author_name?: string | null;
+  }>;
 }
 
 export interface V2Share {

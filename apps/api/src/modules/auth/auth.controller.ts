@@ -4,6 +4,7 @@ import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { AuthUser } from "../../common/guards/auth.types";
 import { AuthService } from "./auth.service";
 import { ChangePasswordDto, LoginDto } from "./dto/login.dto";
+import { SubmitNicknameDto } from "./dto/nickname.dto";
 import { RegisterDto, RegistrationCredentialsDto, ResubmitRegistrationDto } from "./dto/registration.dto";
 import { WxBindAccountDto, WxBindDto, WxCodeDto } from "./dto/wx.dto";
 
@@ -66,6 +67,12 @@ export class AuthController {
   @Get("me")
   me(@CurrentUser() user: AuthUser) {
     return this.service.me(user);
+  }
+
+  /** 学生申请修改昵称（需管理员审核后生效）。 */
+  @Post("nickname")
+  submitNickname(@CurrentUser() user: AuthUser, @Body() dto: SubmitNicknameDto) {
+    return this.service.submitNickname(user, dto);
   }
 
   @Post("kiosk/heartbeat")

@@ -1,6 +1,9 @@
 import { Button, Input, Modal, Popconfirm, Select, Space, Table, Tag } from 'antd';
+import { RichTextEditor } from '../../../components/RichTextEditor';
+import { RichTextView } from '../../../components/RichTextView';
+import { sectionPreview } from '../../../lib/report-section';
 import { useState } from 'react';
-import { usersApi } from '../../../services/resources';
+import { useStudentOptions } from '../../../hooks/useStudentOptions';
 import { v2Api } from '../../../services/v2';
 import { v2extApi, type V2Row } from '../../../services/v2ext';
 import { getUser } from '../../../stores/session';
@@ -20,11 +23,12 @@ export function ReportPanel() {
   const isStudent = role === 'student';
   // 教师 / 管理员需要先选定学生，否则报告章节接口只会查自己（教师）的记录。
   const [studentId, setStudentId] = useState<string>('');
-  const [studentOptions, setStudentOptions] = useState<{ value: string; label: string }[]>([]);
+  const { options: studentOptions, loading: studentsLoading, search: searchStudents, ensureLoaded: ensureStudents } =
+    useStudentOptions(!isStudent);
   const report = useLoader(() => v2extApi.fullReport(studentId ? { student_id: studentId } : {}), [studentId]);
   const sections = useLoader(() => v2extApi.reportSections(studentId ? { student_id: studentId } : {}), [studentId]);
   const shares = useLoader(() => v2extApi.shares(studentId ? { student_id: studentId } : {}), [studentId]);
-  const [editing, setEditing] = useState<{ key: string; title: string; body: string } | null>(null);
+  const [editing, setEditing] = useState<{ key: string; title: string; body: string; isHtml: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   // 老「成长报告」页下线后迁入：生成家长链接、查看完整报告、打印
   const [shareOpen, setShareOpen] = useState(false);
@@ -34,16 +38,6 @@ export function ReportPanel() {
   const [fullReport, setFullReport] = useState<V2Report | null>(null);
   const [viewBusy, setViewBusy] = useState(false);
 
-  async function searchStudents(q: string) {
-    if (!q.trim()) return;
-    try {
-      const rows = await usersApi.searchStudents(q.trim());
-      setStudentOptions(rows.map((r) => ({ value: r.id, label: `${r.name}（${r.principal}）` })));
-    } catch {
-      setStudentOptions([]);
-    }
-  }
-
   async function saveSection() {
     if (!editing) return;
     setBusy(true);
@@ -52,6 +46,8 @@ export function ReportPanel() {
         section_key: editing.key,
         title: editing.title,
         body: editing.body,
+        // 富文本标记：历史章节是纯文本，没有它会被当 HTML 渲染
+        is_html: editing.isHtml,
         student_id: studentId || undefined,
       } as V2Row);
       notifyOk('章节已保存');
@@ -129,7 +125,9 @@ export function ReportPanel() {
             style={{ width: 280 }}
             value={studentId || undefined}
             options={studentOptions}
-            onSearch={(q) => void searchStudents(q)}
+            loading={studentsLoading}
+            onFocus={ensureStudents}
+            onSearch={searchStudents}
             // 服务端搜索，学生是接口返回的，本地再过滤一遍会筛没了
             filterOption={false}
             onChange={(v) => setStudentId(v ?? '')}
@@ -175,15 +173,34 @@ export function ReportPanel() {
           <p className="meta" style={{ marginTop: 8 }}>按参考口径只给等级、不给总分、不排名。</p>
         </Panel>
 
-        <Panel title="报告章节" extra={<span className="meta">点击章节撰写或修订</span>}>
+        <Panel
+          title="报告章节"
+          extra={
+            <span className="meta">
+              {!isStudent && !studentId ? '先选择学生才能撰写章节' : '点击章节撰写或修订'}
+            </span>
+          }
+        >
           <div className="v2hub-chips">
             {SECTION_PRESETS.map((s) => {
               const hit = asList(sections.data?.items).find((x) => asText(x.section_key) === s.key);
+              // 教师未选学生时不能写章节：后端在缺少 student_id 时会把章节落到
+              // 「当前操作者自己」名下，写出来的评语学生永远看不到。
+              const blocked = !isStudent && !studentId;
               return (
                 <button
                   key={s.key}
                   className={`v2hub-chip ${hit ? 'filled' : ''}`}
-                  onClick={() => setEditing({ key: s.key, title: hit ? asText(hit.title) : s.label, body: hit ? asText(hit.body) : '' })}
+                  disabled={blocked}
+                  title={blocked ? '先在上方选择学生，再撰写该生的报告章节' : undefined}
+                  onClick={() =>
+                    setEditing({
+                      key: s.key,
+                      title: hit ? asText(hit.title) : s.label,
+                      body: hit ? asText(hit.body) : '',
+                      isHtml: hit ? hit.is_html === true : true,
+                    })
+                  }
                 >
                   {s.label}{hit ? ' · 已写' : ' · 待写'}
                 </button>
@@ -195,8 +212,13 @@ export function ReportPanel() {
               {asList(sections.data?.items).map((s, i) => (
                 <div className="v2hub-list-row" key={i}>
                   <strong>{asText(s.title)}</strong>
-                  <span className="meta">{asText(s.body).slice(0, 50)}</span>
+                  <span className="meta">{sectionPreview(s)}</span>
                   <span className="meta">{asText(s.author_name)} · {fmtDay(s.updated_at)}</span>
+                  {s.is_html ? (
+                    <div style={{ width: '100%' }}>
+                      <RichTextView html={asText(s.body)} />
+                    </div>
+                  ) : null}
                   <Popconfirm
                     title="删除该章节？"
                     description="删除后可重新撰写同名章节。"
@@ -278,8 +300,35 @@ export function ReportPanel() {
         <div className="v2hub-form">
           <label>标题</label>
           <Input value={editing?.title ?? ''} onChange={(e) => setEditing((s) => (s ? { ...s, title: e.target.value } : s))} />
-          <label>正文</label>
-          <Input.TextArea rows={8} maxLength={8000} value={editing?.body ?? ''} onChange={(e) => setEditing((s) => (s ? { ...s, body: e.target.value } : s))} />
+          <div className="row" style={{ alignItems: 'center', gap: 10, marginTop: 12 }}>
+            <label style={{ margin: 0 }}>正文</label>
+            <Select
+              size="small"
+              value={editing?.isHtml ? 'rich' : 'plain'}
+              onChange={(v) => setEditing((s) => (s ? { ...s, isHtml: v === 'rich' } : s))}
+              options={[
+                { value: 'rich', label: '富文本' },
+                { value: 'plain', label: '纯文本' },
+              ]}
+              style={{ width: 110 }}
+            />
+          </div>
+          {editing?.isHtml ? (
+            <div style={{ marginTop: 8 }}>
+              <RichTextEditor
+                initialHtml={editing.body}
+                onChange={(html) => setEditing((s) => (s ? { ...s, body: html } : s))}
+              />
+            </div>
+          ) : (
+            <Input.TextArea
+              rows={8}
+              maxLength={8000}
+              value={editing?.body ?? ''}
+              onChange={(e) => setEditing((s) => (s ? { ...s, body: e.target.value } : s))}
+              style={{ marginTop: 8 }}
+            />
+          )}
         </div>
       </Modal>
 

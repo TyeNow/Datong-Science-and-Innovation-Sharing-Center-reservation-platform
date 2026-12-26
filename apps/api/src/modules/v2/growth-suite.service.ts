@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'crypto';
 import { Prisma } from '../../generated/prisma';
 import { Errors } from '../../common/errors/app-error';
@@ -9,6 +9,8 @@ import { currentSchoolYear } from './v2-rubric-presets';
 import { GrowthPipelineService } from './growth-pipeline.service';
 import { UploadsService } from '../uploads/uploads.service';
 import { SafetyCheckService } from './safety-check.service';
+import { YearArchiveGuard, assertYearWritable, assertEntityYearWritable } from './year-archive.guard';
+import { rankSlotScores } from './slot-recommend';
 
 type Q = Record<string, string | undefined>;
 type Row = Record<string, unknown>;
@@ -55,6 +57,7 @@ export class GrowthSuiteService {
     private readonly pipeline: GrowthPipelineService,
     private readonly uploads: UploadsService,
     private readonly safety: SafetyCheckService,
+    @Optional() private readonly yearGuard?: YearArchiveGuard,
   ) {}
 
   /**
@@ -88,6 +91,20 @@ export class GrowthSuiteService {
     const v = str(raw, 64);
     if (!v) throw Errors.validation('请先选择学生');
     return v;
+  }
+
+  /**
+   * 平台共享资源的写权限闸：只有教师与管理员能改。
+   *
+   * 这类资源（评语库 / 自建量规 / 实验室设备台账）是面向全校沉淀的公共内容，
+   * 不是某个学生自己的数据。学生的权限口径是「只能读写自己的数据」，
+   * 所以这些表对学生一律只读。
+   *
+   * 之前这些方法一个角色判断都没有，学生拿个 id 就能删掉教师沉淀的内容，
+   * 甚至带 id 改写别人的记录——写操作直接落到库里，没有任何拦截。
+   */
+  private assertStaff(actor: AuthUser, message: string): void {
+    if (actor.role === 'student') throw Errors.forbidden(message);
   }
 
   // ==========================================================
@@ -191,6 +208,7 @@ export class GrowthSuiteService {
 
   /** 签到：学生扫现场二维码（带 checkin_token）确认到场，可同时带文字备注与现场照片。 */
   async checkin(actor: AuthUser, id: string, body: Row) {
+    await assertEntityYearWritable(this.yearGuard, 'session', id);
     const rows = await this.rows<Row>(Prisma.sql`
       SELECT s.id::text, s.student_id::text, s.status, s.checkin_token, s.session_date
         FROM v2_sessions s WHERE s.id = ${id}::uuid
@@ -287,6 +305,7 @@ export class GrowthSuiteService {
 
   /** 结束会话并归档进课题档案：会话是终点，档案是归档。 */
   async completeSession(actor: AuthUser, id: string, body: Row) {
+    await assertEntityYearWritable(this.yearGuard, 'session', id);
     const rows = await this.rows<Row>(Prisma.sql`
       SELECT s.id::text, s.student_id::text, s.project_id::text, s.status, s.session_date,
              s.reservation_id::text, u.name AS student_name
@@ -352,6 +371,7 @@ export class GrowthSuiteService {
 
   /** 挂证据到会话：随手记 / 实验档案 / 附件 / 教师批注。 */
   async attachEvidence(actor: AuthUser, id: string, body: Row) {
+    await assertEntityYearWritable(this.yearGuard, 'session', id);
     const rows = await this.rows<Row>(Prisma.sql`
       SELECT s.id::text, s.student_id::text FROM v2_sessions s WHERE s.id = ${id}::uuid
     `);
@@ -476,6 +496,7 @@ export class GrowthSuiteService {
   async createSnapshot(actor: AuthUser, body: Row) {
     const studentId = this.resolveStudent(actor, body.student_id);
     const year = str(body.school_year, 16) || currentSchoolYear();
+    await assertYearWritable(this.yearGuard, year);
     const term = str(body.term, 8) || '上';
     const counts = await this.rows<Row>(Prisma.sql`
       SELECT
@@ -598,6 +619,45 @@ export class GrowthSuiteService {
     return { days, labs: rows, daily };
   }
 
+  /**
+   * 智能时段推荐（V2.9.5）：按该实验室近 N 天各节次的历史预约次数打分，
+   * 把需求引导到冷门时段。只读派生，不改预约数据，与签到无关。
+   * period_ids 是 UUID[]，用 unnest 展开后按节次聚合。
+   */
+  async recommendSlots(actor: AuthUser, q: Q) {
+    const labId = str(q.lab_id, 64);
+    if (!labId) throw Errors.validation('请选择实验室');
+    const days = clamp(q.days, 7, 90, 30);
+    // V2.9.7：以「全部启用节次」为基准 LEFT JOIN 历史预约次数。
+    // 旧实现只统计出现在预约里的节次，冷启动（无任何历史预约）时返回空数组，
+    // 前端拿不到任何标记 —— 这正是用户「看不到推荐时间」的根因。
+    // 现在每个节次至少有 bookings=0 的基线，rankSlotScores 会把最空闲的节次标为推荐。
+    const stats = await this.rows<Row>(Prisma.sql`
+      SELECT p.id::text AS period_id,
+             COUNT(r.id)::int AS bookings,
+             p.sort_no
+        FROM periods p
+        LEFT JOIN (
+          SELECT unnest(r.period_ids) AS pid, r.id
+            FROM reservations r
+           WHERE r.deleted_at IS NULL AND r.status IN ('approved','completed')
+             AND r.lab_id = ${labId}::uuid
+             AND r.date >= (CURRENT_DATE - ${days}::int)
+        ) r ON r.pid = p.id
+       WHERE p.deleted_at IS NULL
+       GROUP BY p.id, p.sort_no
+       ORDER BY p.sort_no ASC
+    `);
+    const ranked = rankSlotScores(
+      stats.map((s) => ({
+        period_id: String(s.period_id),
+        bookings: Number(s.bookings) || 0,
+        sort_no: Number(s.sort_no) || 0,
+      })),
+    );
+    return { lab_id: labId, days, slots: ranked };
+  }
+
   /** 设备台账 */
   async listEquipment(actor: AuthUser, q: Q) {
     const labId = str(q.lab_id, 64);
@@ -613,6 +673,9 @@ export class GrowthSuiteService {
   }
 
   async saveEquipment(actor: AuthUser, body: Row) {
+    // 实验室设备台账是**全校共享**的资源（实验室看板），学生无权增删改。
+    // 之前学生能建设备、能带 id 改别人的设备。
+    this.assertStaff(actor, '实验室设备台账仅对教师与管理员开放');
     const labId = str(body.lab_id, 64);
     if (!labId) throw Errors.validation('请选择实验室');
     const name = str(body.name, 120);
@@ -642,6 +705,8 @@ export class GrowthSuiteService {
   }
 
   async deleteEquipment(actor: AuthUser, id: string) {
+    // 与 saveEquipment 同理：全校共享台账，学生删不得。
+    this.assertStaff(actor, '实验室设备台账仅对教师与管理员开放');
     await this.exec(Prisma.sql`DELETE FROM v2_lab_equipment WHERE id = ${id}::uuid`);
     return { ok: true };
   }
@@ -751,6 +816,7 @@ export class GrowthSuiteService {
 
   /** 立项：按模板给课题铺流程节点。 */
   async initStages(actor: AuthUser, projectId: string, body: Row) {
+    await assertEntityYearWritable(this.yearGuard, 'project', projectId);
     const owner = await this.rows<Row>(Prisma.sql`
       SELECT owner_user_id::text, title FROM v2_projects
        WHERE id = ${projectId}::uuid AND deleted_at IS NULL
@@ -780,6 +846,7 @@ export class GrowthSuiteService {
   }
 
   async reviewStage(actor: AuthUser, id: string, body: Row) {
+    await assertEntityYearWritable(this.yearGuard, 'stage', id);
     const rows = await this.rows<Row>(Prisma.sql`
       SELECT s.id::text, s.status, s.project_id::text, p.owner_user_id::text, p.title
         FROM v2_project_stages s JOIN v2_projects p ON p.id = s.project_id
@@ -817,6 +884,7 @@ export class GrowthSuiteService {
 
   /** 共建「课题库」一键立项：把一条共建内容变成课题档案。 */
   async promoteCobuild(actor: AuthUser, postId: string, body: Row) {
+    await assertEntityYearWritable(this.yearGuard, 'cobuild', postId);
     const rows = await this.rows<Row>(Prisma.sql`
       SELECT id::text, post_type, title, body, author_id::text, class_name
         FROM v2_cobuild_posts WHERE id = ${postId}::uuid AND deleted_at IS NULL
@@ -872,6 +940,9 @@ export class GrowthSuiteService {
   }
 
   async saveComment(actor: AuthUser, body: Row) {
+    // 评语库是教师沉淀的**平台共享**资源（教师教研面板），学生无权写入。
+    // 之前这里只校验了内容非空，学生能建能改；编辑时还能带 id 改别人的评语。
+    this.assertStaff(actor, '评语库仅对教师与管理员开放');
     const content = str(body.content, 2000);
     if (!content) throw Errors.validation('评语内容不能为空');
     const id = str(body.id, 64);
@@ -893,6 +964,9 @@ export class GrowthSuiteService {
   }
 
   async deleteComment(actor: AuthUser, id: string) {
+    // 评语库是平台共享资源，学生删不得：之前这里只按 id 直接 DELETE，
+    // 任何登录用户（含学生）都能删掉教师沉淀的评语。
+    this.assertStaff(actor, '评语库仅对教师与管理员开放');
     await this.exec(Prisma.sql`DELETE FROM v2_comment_library WHERE id = ${id}::uuid`);
     return { ok: true };
   }
@@ -915,6 +989,8 @@ export class GrowthSuiteService {
   }
 
   async saveCustomRubric(actor: AuthUser, body: Row) {
+    // 自建量规是教师教研的**平台共享**资源，学生无权写入。
+    this.assertStaff(actor, '自建量规仅对教师与管理员开放');
     const name = str(body.name, 80);
     const version = str(body.version_label, 32);
     if (!name || !version) throw Errors.validation('量规名称与版本号不能为空');
@@ -940,6 +1016,8 @@ export class GrowthSuiteService {
   }
 
   async deleteCustomRubric(actor: AuthUser, id: string) {
+    // 与 deleteComment 同理：平台共享量规，学生删不得。
+    this.assertStaff(actor, '自建量规仅对教师与管理员开放');
     await this.exec(Prisma.sql`DELETE FROM v2_custom_rubrics WHERE id = ${id}::uuid`);
     return { ok: true };
   }
@@ -995,6 +1073,7 @@ export class GrowthSuiteService {
   async ensureDigest(actor: AuthUser, body: Row) {
     const studentId = this.resolveStudent(actor, body.student_id);
     const year = str(body.school_year, 16) || currentSchoolYear();
+    await assertYearWritable(this.yearGuard, year);
     const term = str(body.term, 8) || '上';
     const existing = await this.rows<Row>(Prisma.sql`
       SELECT id::text, token, enabled FROM v2_digest_subscriptions
@@ -1025,6 +1104,17 @@ export class GrowthSuiteService {
   }
 
   async deleteDigest(actor: AuthUser, id: string) {
+    // 归属校验：这张表里每个订阅都挂在某个学生名下。
+    // 之前这里只按 id 直接 DELETE，学生拿着别人的订阅 id 就能删掉别人的家长链接，
+    // 与 ParentFeedbackService.updateSubscription 同一张表却少了这道校验。
+    const rows = await this.rows<Row>(Prisma.sql`
+      SELECT student_id::text FROM v2_digest_subscriptions WHERE id = ${id}::uuid
+    `);
+    const row = rows[0];
+    if (!row) throw Errors.notFound('订阅不存在');
+    if (actor.role === 'student' && str(row.student_id) !== actor.id) {
+      throw Errors.forbidden('只能管理自己的家长链接');
+    }
     await this.exec(Prisma.sql`DELETE FROM v2_digest_subscriptions WHERE id = ${id}::uuid`);
     return { ok: true };
   }
@@ -1072,7 +1162,10 @@ export class GrowthSuiteService {
   }
 
   /** 成果展示挂证据链。 */
-  async showcaseEvidence(showcaseId: string) {
+  async showcaseEvidence(actor: AuthUser, showcaseId: string) {
+    // 与写入侧（attach/detach）口径一致：学生只能读自己成果的证据，
+    // 否则任何登录用户传他人 showcaseId 即可读取其挂载的证据链。
+    await this.assertShowcaseOwner(actor, showcaseId);
     const rows = await this.rows<Row>(Prisma.sql`
       SELECT e.id::text, e.evidence_type, e.ref_id::text, e.title, e.created_at
         FROM v2_showcase_evidence e WHERE e.showcase_id = ${showcaseId}::uuid
@@ -1082,6 +1175,9 @@ export class GrowthSuiteService {
   }
 
   async attachShowcaseEvidence(actor: AuthUser, showcaseId: string, body: Row) {
+    // 成果展示是学生自己发布的（showcases.author_id），学生只能给自己的成果挂证据。
+    // 之前没有任何归属校验，学生能往别人的成果上挂证据。
+    await this.assertShowcaseOwner(actor, showcaseId);
     const type = str(body.evidence_type, 16);
     if (!['project', 'record', 'session', 'cobuild'].includes(type)) {
       throw Errors.validation('证据类型不正确');
@@ -1096,8 +1192,33 @@ export class GrowthSuiteService {
   }
 
   async detachShowcaseEvidence(actor: AuthUser, id: string) {
+    // 摘证据同样要按成果归属判断：之前只按证据 id 直接 DELETE，
+    // 学生能删掉别人成果上的证据链。
+    const rows = await this.rows<Row>(Prisma.sql`
+      SELECT e.showcase_id::text FROM v2_showcase_evidence e WHERE e.id = ${id}::uuid
+    `);
+    const row = rows[0];
+    if (!row) throw Errors.notFound('证据不存在');
+    await this.assertShowcaseOwner(actor, str(row.showcase_id));
     await this.exec(Prisma.sql`DELETE FROM v2_showcase_evidence WHERE id = ${id}::uuid`);
     return { ok: true };
+  }
+
+  /**
+   * 成果归属校验：学生只能操作自己发布的成果（showcases.author_id），
+   * 教师与管理员不受限。
+   */
+  private async assertShowcaseOwner(actor: AuthUser, showcaseId: string): Promise<void> {
+    if (actor.role !== 'student') return;
+    const rows = await this.rows<Row>(Prisma.sql`
+      SELECT author_id::text FROM showcases
+       WHERE id = ${showcaseId}::uuid AND deleted_at IS NULL
+    `);
+    const row = rows[0];
+    if (!row) throw Errors.notFound('成果不存在或已删除');
+    if (str(row.author_id) !== actor.id) {
+      throw Errors.forbidden('只能操作自己发布的成果');
+    }
   }
 
   /** 实验室二维码：给管理者贴在门口的码，内容是公开页地址 + 实验室 id。 */
@@ -1168,6 +1289,7 @@ export class GrowthSuiteService {
 
   /** 学年归档：冻结该学年的成长数据为只读。 */
   async archiveYear(actor: AuthUser, body: Row) {
+    this.assertStaff(actor, '学年归档仅对教师与管理员开放');
     const year = str(body.school_year, 16);
     if (!year) throw Errors.validation('请指定学年');
     const stats = await this.rows<Row>(Prisma.sql`
@@ -1191,6 +1313,7 @@ export class GrowthSuiteService {
   }
 
   async restoreYear(actor: AuthUser, body: Row) {
+    this.assertStaff(actor, '学年归档仅对教师与管理员开放');
     const year = str(body.school_year, 16);
     if (!year) throw Errors.validation('请指定学年');
     await this.exec(Prisma.sql`

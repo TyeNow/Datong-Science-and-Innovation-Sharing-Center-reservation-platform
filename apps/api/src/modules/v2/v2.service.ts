@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit } from "@nestjs/common";
+import { Injectable, OnModuleInit, Optional } from "@nestjs/common";
 import { createHash, randomBytes, randomUUID } from "crypto";
 import { mkdir, readFile, unlink, writeFile } from "fs/promises";
 import { extname, join } from "path";
@@ -31,11 +31,46 @@ import {
   UpdateProjectDto,
   UpdateRecordDto,
 } from "./dto/v2.dto";
+import { YearArchiveGuard, assertYearWritable, assertProjectYearWritable, assertEntityYearWritable } from "./year-archive.guard";
 
 const UPLOAD_EXT = new Set([
   ".doc", ".docx", ".xls", ".xlsx", ".pdf", ".txt", ".csv",
   ".png", ".jpg", ".jpeg", ".webp", ".gif",
 ]);
+
+/**
+ * 下载时按扩展名重新派生 Content-Type，不采信上传时客户端声明的 mimetype。
+ *
+ * 库里的 mimeType 直接来自 multipart 的 Content-Type 头，攻击者可以传一个
+ * `.txt` 文件却声明 `text/html`；读取接口又是 `Content-Disposition: inline`，
+ * 一旦按这个类型回给浏览器，文件里的 HTML/脚本就会在站内上下文执行——
+ * 存储型 XSS。`nosniff` 帮不上忙：它要求浏览器「按服务器声明的类型处理」，
+ * 而服务器声明的正是 text/html。
+ *
+ * 这里从白名单扩展名反推安全类型；不在表内的一律 application/octet-stream。
+ * 纯文本明确带 charset=utf-8，避免浏览器按本地编码猜出乱码。
+ */
+const ATTACHMENT_MIME: Record<string, string> = {
+  ".doc": "application/msword",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".xls": "application/vnd.ms-excel",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".pdf": "application/pdf",
+  ".txt": "text/plain; charset=utf-8",
+  ".csv": "text/csv; charset=utf-8",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+};
+
+/** 由文件名派生安全的下载 Content-Type；未知类型一律二进制下载。 */
+export function safeAttachmentMime(fileName: string): string {
+  const ext = extname(fileName).toLowerCase();
+  return ATTACHMENT_MIME[ext] ?? "application/octet-stream";
+}
+
 const MAX_UPLOAD = 10 * 1024 * 1024;
 
 const USER_SELECT = { id: true, name: true, role: true, className: true, grade: true } as const;
@@ -44,7 +79,10 @@ type RubricRow = { id: string; versionLabel: string; dimensions: Prisma.JsonValu
 
 @Injectable()
 export class V2Service implements OnModuleInit {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly yearGuard?: YearArchiveGuard,
+  ) {}
 
   /** 量规 v0.1 已由教研组确认，服务启动时内置为「已发布」，评分功能上线即可用。 */
   async onModuleInit() {
@@ -76,8 +114,11 @@ export class V2Service implements OnModuleInit {
     // 指导教师常为空，调用方会传 "" 占位；空串进 UUID 的 IN 会让 PG 直接报 P2007。
     const clean = [...new Set(ids.filter((id) => Boolean(id)))];
     if (clean.length === 0) return new Map<string, { id: string; name: string; role: string; className: string | null; grade: string | null }>();
+    // 已软删用户（毕业学生 / 离职教师）不再以真名出现在项目、评估、量表、
+    // 共建等列表里；调用方对查不到的 id 已有 `?? "—"` 兜底，收窄显示范围安全。
+    // 与全库其它用户查询（mail-notifier / classes / experiment-requests）口径一致。
     const rows = await this.prisma.user.findMany({
-      where: { id: { in: clean } },
+      where: { id: { in: clean }, deletedAt: null },
       select: USER_SELECT,
     });
     return new Map(rows.map((r) => [r.id, r]));
@@ -191,6 +232,7 @@ export class V2Service implements OnModuleInit {
 
   async createProject(actor: AuthUser, dto: CreateProjectDto) {
     const schoolYear = this.year(dto.school_year);
+    await assertYearWritable(this.yearGuard, schoolYear);
     const className = dto.class_name ?? (await this.prisma.user.findUnique({
       where: { id: actor.id },
       select: { className: true },
@@ -249,6 +291,7 @@ export class V2Service implements OnModuleInit {
 
   async updateProject(actor: AuthUser, id: string, dto: UpdateProjectDto) {
     const p = await this.projectAccess(actor, id, true);
+    await assertProjectYearWritable(this.yearGuard, id);
     if (actor.role === "student" && p.ownerUserId !== actor.id) {
       throw Errors.forbidden("只有课题负责人可编辑");
     }
@@ -266,6 +309,7 @@ export class V2Service implements OnModuleInit {
 
   async relayProject(actor: AuthUser, id: string, dto: RelayProjectDto) {
     const p = await this.projectAccess(actor, id);
+    await assertProjectYearWritable(this.yearGuard, id);
     const row = await this.prisma.v2Project.create({
       data: {
         title: dto.title?.trim() || `${p.title}（接力）`,
@@ -310,6 +354,7 @@ export class V2Service implements OnModuleInit {
 
   async createRecord(actor: AuthUser, projectId: string, dto: CreateRecordDto) {
     await this.projectAccess(actor, projectId, true);
+    await assertProjectYearWritable(this.yearGuard, projectId);
     const last = await this.prisma.v2ExperimentRecord.findFirst({
       where: { projectId },
       orderBy: { versionNo: "desc" },
@@ -361,6 +406,7 @@ export class V2Service implements OnModuleInit {
     const r = await this.prisma.v2ExperimentRecord.findUnique({ where: { id } });
     if (!r || r.deletedAt) throw Errors.notFound("实验记录不存在");
     await this.projectAccess(actor, r.projectId, true);
+    await assertProjectYearWritable(this.yearGuard, r.projectId);
     const row = await this.prisma.v2ExperimentRecord.update({
       where: { id },
       data: {
@@ -404,6 +450,7 @@ export class V2Service implements OnModuleInit {
     const r = await this.prisma.v2ExperimentRecord.findUnique({ where: { id: recordId } });
     if (!r || r.deletedAt) throw Errors.notFound("实验记录不存在");
     await this.projectAccess(actor, r.projectId, true);
+    await assertProjectYearWritable(this.yearGuard, r.projectId);
     const key = randomUUID();
     const dir = process.env.UPLOAD_DIR || "./data/uploads";
     await mkdir(dir, { recursive: true });
@@ -430,7 +477,8 @@ export class V2Service implements OnModuleInit {
     const dir = process.env.UPLOAD_DIR || "./data/uploads";
     try {
       const buffer = await readFile(join(dir, a.storageKey));
-      return { buffer, fileName: a.fileName, contentType: a.mimeType || "application/octet-stream" };
+      // 不采信库里 client 声明的 mimeType，见 safeAttachmentMime 的说明。
+      return { buffer, fileName: a.fileName, contentType: safeAttachmentMime(a.fileName) };
     } catch {
       throw Errors.notFound("附件文件已丢失");
     }
@@ -440,6 +488,7 @@ export class V2Service implements OnModuleInit {
     const a = await this.prisma.v2Attachment.findUnique({ where: { id } });
     if (!a) throw Errors.notFound("附件不存在");
     if (actor.role === "student" && a.uploadedBy !== actor.id) throw Errors.forbidden();
+    await assertEntityYearWritable(this.yearGuard, 'attachment', id);
     await this.prisma.v2Attachment.delete({ where: { id } });
     const dir = process.env.UPLOAD_DIR || "./data/uploads";
     await unlink(join(dir, a.storageKey)).catch(() => undefined);
@@ -497,6 +546,7 @@ export class V2Service implements OnModuleInit {
     if (Object.keys(scores).length === 0) throw Errors.validation("请至少评价一个维度");
     const round = dto.round ?? "process";
     const schoolYear = this.year(dto.school_year);
+    await assertYearWritable(this.yearGuard, schoolYear);
     const row = await this.prisma.v2Assessment.upsert({
       where: {
         recordId_rubricId_assessorId_round: {
@@ -527,7 +577,9 @@ export class V2Service implements OnModuleInit {
 
   async listAssessments(actor: AuthUser, recordId: string) {
     const r = await this.prisma.v2ExperimentRecord.findUnique({ where: { id: recordId } });
-    if (!r) throw Errors.notFound("实验记录不存在");
+    // 与 getRecord / updateRecord / createAssessment 口径一致：已软删的实验记录
+    // 视为不存在，不再对外提供其评估列表（此前只判断 !r，删除后仍可读评估）。
+    if (!r || r.deletedAt) throw Errors.notFound("实验记录不存在");
     await this.projectAccess(actor, r.projectId);
     const rows = await this.prisma.v2Assessment.findMany({
       where: { recordId },
@@ -573,6 +625,7 @@ export class V2Service implements OnModuleInit {
 
   async createScale(actor: AuthUser, dto: CreateScaleDto) {
     if (actor.role === "student") throw Errors.forbidden("前后测由教师录入");
+    await assertYearWritable(this.yearGuard, this.year(dto.school_year));
     const row = await this.prisma.v2ScaleResult.create({
       data: {
         studentId: dto.student_id,
@@ -615,6 +668,7 @@ export class V2Service implements OnModuleInit {
   async createStat(actor: AuthUser, dto: CreateStatDto) {
     if (actor.role === "student") throw Errors.forbidden("汇总数据由教师录入");
     const schoolYear = this.year(dto.school_year);
+    await assertYearWritable(this.yearGuard, schoolYear);
     const className = dto.class_name ?? null;
     const existing = await this.prisma.v2ActivityStat.findFirst({
       where: { schoolYear, term: dto.term, className },
@@ -682,6 +736,7 @@ export class V2Service implements OnModuleInit {
   }
 
   async createCobuild(actor: AuthUser, dto: CreateCobuildDto) {
+    if (dto.project_id) await assertProjectYearWritable(this.yearGuard, dto.project_id);
     const me = await this.prisma.user.findUnique({
       where: { id: actor.id },
       select: { className: true, name: true },
@@ -726,6 +781,7 @@ export class V2Service implements OnModuleInit {
 
   async reviewCobuild(actor: AuthUser, id: string, dto: ReviewCobuildDto) {
     if (actor.role === "student") throw Errors.forbidden();
+    await assertEntityYearWritable(this.yearGuard, 'cobuild', id);
     const action = dto.action === "approve" ? "approved" : "rejected";
     const row = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.v2CobuildPost.update({
@@ -913,6 +969,7 @@ export class V2Service implements OnModuleInit {
     const studentId = dto.student_id || (actor.role === "student" ? actor.id : "");
     if (!studentId) throw Errors.validation("请指定学生");
     if (actor.role === "student" && studentId !== actor.id) throw Errors.forbidden();
+    await assertYearWritable(this.yearGuard, this.year(dto.school_year));
     const token = randomBytes(24).toString("hex");
     const tokenHash = createHash("sha256").update(token).digest("hex");
     const expiresAt = new Date(Date.now() + (dto.expires_in_days ?? 14) * 86400000);
@@ -952,6 +1009,7 @@ export class V2Service implements OnModuleInit {
     const filled = [dto.question, dto.hypothesis, dto.plan, dto.failure_note, dto.iteration_note, dto.reflection]
       .some((v) => v && v.trim());
     if (!filled) throw Errors.validation("请至少填写一项内容");
+    await assertYearWritable(this.yearGuard, currentSchoolYear());
     let projectId = dto.project_id;
     if (!projectId) {
       const me = await this.prisma.user.findUnique({

@@ -1,5 +1,5 @@
 import { Button, Card, Modal, message } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CourseTime } from '../../components/CourseTime';
 import { EmptyState } from '../../components/EmptyState';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -58,6 +58,9 @@ function CourseCard(props: { course: Course; mine?: Enrollment; onChanged: () =>
   const c = props.course;
   const left = remainingSeats(c);
   const mine = props.mine;
+  // 取消是卡片级操作：ref 负责同步防双击，state 负责按钮 loading。
+  const cancellingRef = useRef(false);
+  const [cancelling, setCancelling] = useState(false);
 
   function confirmEnroll() {
     Modal.confirm({
@@ -74,6 +77,22 @@ function CourseCard(props: { course: Course; mine?: Enrollment; onChanged: () =>
         }
       },
     });
+  }
+
+  async function cancel() {
+    if (!mine || cancellingRef.current) return;
+    cancellingRef.current = true;
+    setCancelling(true);
+    try {
+      await coursesApi.cancelEnrollment(c.id, mine.id);
+      message.success('已取消报名');
+      props.onChanged();
+    } catch (e) {
+      message.error(e instanceof ApiError ? e.message : '取消失败，请稍后再试');
+    } finally {
+      cancellingRef.current = false;
+      setCancelling(false);
+    }
   }
 
   return (
@@ -95,11 +114,9 @@ function CourseCard(props: { course: Course; mine?: Enrollment; onChanged: () =>
         <Button
           danger
           className="touch"
-          disabled={!canSelfCancel(c.starts_at)}
-          onClick={async () => {
-            await coursesApi.cancelEnrollment(c.id, mine.id);
-            props.onChanged();
-          }}
+          loading={cancelling}
+          disabled={!canSelfCancel(c.starts_at) || cancelling}
+          onClick={() => void cancel()}
         >
           取消报名
         </Button>

@@ -46,7 +46,9 @@ export const v2Api = {
     apiFetch<V2Record>(`/v2/projects/${projectId}/records`, post(body)),
   record: (id: string) => apiFetch<V2RecordDetail>(`/v2/records/${id}`),
   updateRecord: (id: string, body: V2RecordBody) => apiFetch<V2Record>(`/v2/records/${id}`, patch(body)),
-  assessments: (recordId: string) => apiFetch<V2Assessment[]>(`/v2/records/${recordId}/assessments`),
+  // V2.6.2：原名 assessments(recordId) 与下面的 createAssessment（POST /v2/assessments）
+  // 只差一个词，极易误用。改成 recordAssessments，读写一眼可分。
+  recordAssessments: (recordId: string) => apiFetch<V2Assessment[]>(`/v2/records/${recordId}/assessments`),
 
   // 附件
   upload: (recordId: string, file: File) => {

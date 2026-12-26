@@ -7,9 +7,14 @@ import { AuthUser } from "../../common/guards/auth.types";
 import { importExportLimiter } from "../../common/utils/rate-limit";
 import { checkPrincipal, type PrincipalRole } from "../../common/utils/principal-rule";
 import { pageResult, parsePage } from "../../common/utils/pagination";
+import { pickEnum } from "../../common/utils/validate";
+import { Prisma } from "../../generated/prisma";
+import { PrismaService } from "../../common/prisma/prisma.service";
 import { AuditService } from "../audit-logs/audit.service";
+import { ClassRegistryService } from "../classes/classes.service";
 import { MailNotifier } from "../mail/mail-notifier";
 import { CreateUserDto, ImportUsersDto, RejectRegistrationDto, UpdateUserDto } from "./dto/user.dto";
+import { RejectNicknameDto } from "./dto/nickname-review.dto";
 import { RegistrationBatchDto } from "./dto/user-batch.dto";
 import { UserPermissionBatchDto } from "./dto/user-permission.dto";
 import { publicUserPhone } from "./public-user";
@@ -57,6 +62,7 @@ function publicUser(u: {
   mustChangePassword: boolean;
   createdAt: Date;
   className?: string | null;
+  classId?: string | null;
   grade?: string | null;
   phone?: string | null;
 }) {
@@ -69,6 +75,9 @@ function publicUser(u: {
     must_change_password: u.mustChangePassword,
     created_at: u.createdAt,
     class_name: u.className ?? null,
+    // 班级 id 一并给出：管理员在「账号与权限」里要看到学生挂在哪个班，
+    // 只给名字的话，改班级时得靠字符串猜是哪一条记录。
+    class_id: u.classId ?? null,
     grade: u.grade ?? null,
     // 管理员需要看到自己录过什么号码，空值统一给 null 而不是空串
     phone: publicUserPhone(u.phone),
@@ -81,16 +90,21 @@ export class UsersService {
     private readonly repo: UsersRepository,
     private readonly audit: AuditService,
     private readonly mailer: MailNotifier,
+    private readonly prisma: PrismaService,
+    private readonly classes: ClassRegistryService,
   ) {}
 
   async list(query: Record<string, string | undefined>) {
     const { page, limit, skip } = parsePage(query.page, query.limit);
+    // 枚举白名单：非法值报 400，而不是让 Prisma 抛 ValidationError 被全局过滤器当成 500
+    const role = pickEnum(query.role, ["student", "teacher", "admin"] as const, "角色");
+    const status = pickEnum(query.status, ["active", "disabled"] as const, "账号状态");
     const [items, total] = await this.repo.list({
       skip,
       take: limit,
-      role: query.role,
+      role,
       keyword: query.keyword,
-      status: query.status,
+      status,
     });
     return pageResult(items.map(publicUser), total, page, limit);
   }
@@ -101,10 +115,20 @@ export class UsersService {
     return publicUser(user);
   }
 
+  /**
+   * 学生下拉用的候选名单。
+   * 关键词为空时返回一份默认名单（按学号排序），让老师/管理员打开下拉就能直接选人，
+   * 不必先记住"至少要打两个字"；有关键词时按学号或姓名模糊搜。
+   */
   async searchStudents(keyword: string | undefined) {
     const kw = (keyword ?? "").trim();
-    if (kw.length < 2) return [];
-    return this.repo.searchStudents(kw, 10);
+    const rows = await this.repo.searchStudents(kw, kw ? 20 : 50);
+    return rows.map((r) => ({
+      id: r.id,
+      principal: r.principal,
+      name: r.name,
+      class_name: r.className ?? null,
+    }));
   }
 
   async listRegistrations(query: Record<string, string | undefined>) {
@@ -123,6 +147,45 @@ export class UsersService {
       role: query.role,
     });
     return pageResult(items.map(registrationUser), total, page, limit);
+  }
+
+  /** 昵称审核列表（管理员）。 */
+  async listNicknameRequests(query: Record<string, string | undefined>) {
+    const status = String(query.status ?? "pending");
+    if (!["pending", "approved", "rejected", "all"].includes(status)) {
+      throw Errors.validation("审核状态不合法");
+    }
+    const items = await this.repo.listNicknameRequests(status);
+    return {
+      items: items.map((u) => ({
+        id: u.id,
+        principal: u.principal,
+        current_name: u.nickname ?? u.name,
+        requested_nickname: u.nicknamePending,
+        status: u.nicknameStatus,
+        reject_reason: u.nicknameRejectReason ?? null,
+        reviewed_at: u.nicknameReviewedAt ?? null,
+        class_name: u.className ?? null,
+      })),
+    };
+  }
+
+  /** 通过昵称申请：待审昵称正式生效。 */
+  async approveNickname(actor: AuthUser, id: string) {
+    const result = await this.repo.approveNickname(id);
+    if (result.count !== 1) throw Errors.conflict("申请不存在或已处理");
+    await this.audit.write(actor.id, "nickname_approve", "users", id, {});
+    return { ok: true, message: "昵称已更新" };
+  }
+
+  /** 驳回昵称申请：原因要回写给本人。 */
+  async rejectNickname(actor: AuthUser, id: string, dto: RejectNicknameDto) {
+    const reason = dto.reason.trim();
+    if (!reason) throw Errors.validation("请填写驳回原因");
+    const result = await this.repo.rejectNickname(id, reason);
+    if (result.count !== 1) throw Errors.conflict("申请不存在或已处理");
+    await this.audit.write(actor.id, "nickname_reject", "users", id, { reason });
+    return { ok: true, message: "已驳回，原因会展示给学生" };
   }
 
   async approveRegistration(actor: AuthUser, id: string) {
@@ -178,6 +241,7 @@ export class UsersService {
     const password = dto.initial_password || tempPassword();
     const passwordHash = await bcrypt.hash(password, 10);
     try {
+      const className = dto.class_name?.trim() || null;
       const user = await this.repo.create({
         principal: dto.principal,
         name: dto.name,
@@ -185,7 +249,11 @@ export class UsersService {
         passwordHash,
         mustChangePassword: true,
         approvalStatus: "approved",
-        className: dto.class_name?.trim() || null,
+        className,
+        classId:
+          dto.role === "student" && this.classes
+            ? await this.classes.resolveClassIdByName(className)
+            : null,
         grade: dto.grade?.trim() || null,
         phone: dto.phone?.trim() || null,
       });
@@ -212,6 +280,7 @@ export class UsersService {
         continue;
       }
       const password = tempPassword();
+      const rowClassName = row.class_name?.trim() || null;
       try {
         const user = await this.repo.create({
           principal: row.principal,
@@ -220,7 +289,11 @@ export class UsersService {
           passwordHash: await bcrypt.hash(password, 10),
           mustChangePassword: true,
           approvalStatus: "approved",
-          className: row.class_name?.trim() || null,
+          className: rowClassName,
+          classId:
+            row.role === "student" && this.classes
+              ? await this.classes.resolveClassIdByName(rowClassName)
+              : null,
           grade: row.grade?.trim() || null,
         });
         created.push({ ...publicUser(user), initial_password: password });
@@ -243,7 +316,7 @@ export class UsersService {
   async patch(actor: AuthUser, id: string, dto: UpdateUserDto) {
     const user = await this.repo.findById(id);
     if (!user) throw Errors.notFound("用户不存在");
-    const data: Record<string, unknown> = {};
+    const data: Prisma.UserUncheckedUpdateInput = {};
     if (dto.name) data.name = dto.name;
     if (dto.role) data.role = dto.role;
     if (dto.status) data.status = dto.status;
@@ -263,6 +336,22 @@ export class UsersService {
     if (dto.status === "disabled" || dto.force_revoke) {
       data.tokenVer = { increment: 1 };
       revoke = true;
+    }
+    // 学生班级归属：class_id 是权威事实，class_name 只是同步过去的快照。
+    if (dto.class_id !== undefined) {
+      const target = dto.class_id.trim();
+      if (!target) {
+        data.classId = null;
+        data.className = null;
+      } else {
+        const cls = await this.prisma.class.findFirst({
+          where: { id: target, deletedAt: null },
+          select: { id: true, name: true },
+        });
+        if (!cls) throw Errors.validation("班级不存在或已删除");
+        data.classId = cls.id;
+        data.className = cls.name;
+      }
     }
     const updated = await this.repo.update(id, data);
     if (revoke) await this.repo.revokeSessions(id);

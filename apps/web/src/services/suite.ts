@@ -103,6 +103,9 @@ export const suiteApi = {
     get<{ date: string; labs: SuiteRow[]; upcoming: SuiteRow[]; anomalies: SuiteRow[] }>('/lab-board', query),
   labHeatmap: (query: SuiteQuery = {}) =>
     get<{ days: number; labs: SuiteRow[]; daily: SuiteRow[] }>('/lab-heatmap', query),
+  /** 智能时段推荐：返回各节次热度打分与 recommended 标记（V2.9.5） */
+  recommendSlots: (query: SuiteQuery = {}) =>
+    get<{ lab_id: string; days: number; slots: SuiteRow[] }>('/recommend-slots', query),
   equipment: (query: SuiteQuery = {}) => get<{ items: SuiteRow[] }>('/equipment', query),
   saveEquipment: (body: SuiteRow) => post<{ ok: boolean; id: string }>('/equipment', body),
   deleteEquipment: (id: string) => del<{ ok: boolean }>(`/equipment/${id}`),

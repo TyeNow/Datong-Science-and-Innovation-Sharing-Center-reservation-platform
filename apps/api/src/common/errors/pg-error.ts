@@ -89,6 +89,14 @@ export function mapPgError(err: unknown): AppError | null {
   const msg = (e.message || "").toLowerCase();
   const excluded = exclusionConstraint(detail);
 
+  // P2025：Prisma 模型层的「记录不存在」（update/delete 按主键没命中）。
+  // 它不是数据库约束错误，没有 SQLSTATE，所以 flatten 取不到任何码；
+  // 不显式处理的话会一路掉到兜底，变成 500「服务器内部错误」——
+  // 而调用方只是传了一个不存在的 id，属于 404 的语义。
+  if (e.code === "P2025") {
+    return Errors.notFound("资源不存在或已被删除");
+  }
+
   if (
     sqlstate === "23P01" ||
     excluded.includes("reservations_no_overlap") ||

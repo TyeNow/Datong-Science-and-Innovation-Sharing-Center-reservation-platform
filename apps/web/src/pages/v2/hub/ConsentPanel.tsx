@@ -298,7 +298,7 @@ export function ConsentPanel() {
         key: 'expires_at',
         width: 120,
         render: (v: string | null, r: ConsentRecord) => (
-          <span style={r.overdue ? { color: '#cf1322' } : undefined}>
+          <span style={r.overdue ? { color: 'var(--rp-danger)' } : undefined}>
             {v ? v.slice(0, 10) : '长期'}
           </span>
         ),
@@ -567,7 +567,7 @@ export function ConsentPanel() {
                   style={{
                     marginTop: 12,
                     whiteSpace: 'pre-wrap',
-                    background: '#f7fbfe',
+                    background: 'var(--rp-surface)',
                     padding: 12,
                     borderRadius: 8,
                     fontSize: 13,
@@ -576,7 +576,7 @@ export function ConsentPanel() {
                   {detail.data.signature_text}
                 </pre>
               ) : null}
-              <div style={{ marginTop: 14, fontSize: 13, color: '#5b6b7a' }}>事件流水</div>
+              <div style={{ marginTop: 14, fontSize: 13, color: 'var(--rp-muted)' }}>事件流水</div>
               {detail.data.events.length === 0 ? (
                 <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无事件" />
               ) : (

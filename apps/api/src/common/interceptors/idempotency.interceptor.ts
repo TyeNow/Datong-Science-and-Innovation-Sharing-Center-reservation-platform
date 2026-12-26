@@ -8,7 +8,7 @@ import { HTTP_CODE_METADATA } from "@nestjs/common/constants";
 import { Reflector } from "@nestjs/core";
 import type { Request, Response } from "express";
 import { from, Observable, of, throwError } from "rxjs";
-import { catchError, map, mergeMap } from "rxjs/operators";
+import { catchError, finalize, map, mergeMap } from "rxjs/operators";
 import {
   GlobalIdempotencyService,
   IDEMPOTENCY_HEADER,
@@ -16,6 +16,8 @@ import {
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const KEY_RE = /^[A-Za-z0-9._:-]{8,128}$/;
+/** 必须明显小于 GlobalIdempotencyService 的 STALE_AFTER_SEC(30s)。 */
+const HEARTBEAT_MS = 10_000;
 
 /**
  * V1 这四个创建服务在各自的业务事务里已经做了 begin/complete，且用的是 body 里的
@@ -90,6 +92,10 @@ export class IdempotencyInterceptor implements NestInterceptor {
     }
 
     const key = acquired.key;
+    // 长请求保活：失败降级即可，心跳写库异常不能反过来打断业务。
+    const heartbeat = setInterval(() => {
+      void this.idem.heartbeat(userId, key).catch(() => undefined);
+    }, HEARTBEAT_MS);
     // 不能读 res.statusCode：内层拦截器执行时 Nest 还没把状态码设成 201。
     // 直接读 @HttpCode 元数据，POST 默认 201，这样重放与首次的 HTTP 状态一致。
     const statusCode =
@@ -108,6 +114,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
           mergeMap(() => throwError(() => err)),
         ),
       ),
+      finalize(() => clearInterval(heartbeat)),
     );
   }
 }

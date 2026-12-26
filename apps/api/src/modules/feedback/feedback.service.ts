@@ -89,7 +89,8 @@ export class FeedbackService {
   /** 教师 / 学生只能看自己提交的反馈。 */
   async listMine(actor: AuthUser, query: Record<string, string | undefined>) {
     const { page, limit, skip } = parsePage(query.page, query.limit);
-    const where: Prisma.FeedbackWhereInput = { userId: actor.id };
+    // 软删除的反馈只留在回收站，不再出现在提交人自己的列表里。
+    const where: Prisma.FeedbackWhereInput = { userId: actor.id, deletedAt: null };
     if (query.status && FEEDBACK_STATUS_KEYS.includes(query.status)) {
       where.status = query.status as FeedbackStatusKey;
     }
@@ -109,7 +110,8 @@ export class FeedbackService {
   /** 管理员接收全部反馈：支持状态 / 分类 / 关键词筛选。 */
   async listAll(query: Record<string, string | undefined>) {
     const { page, limit, skip } = parsePage(query.page, query.limit);
-    const where: Prisma.FeedbackWhereInput = {};
+    // 与其余业务模块一致：软删除的记录由回收站独占，管理端列表不再展示。
+    const where: Prisma.FeedbackWhereInput = { deletedAt: null };
     if (query.status && FEEDBACK_STATUS_KEYS.includes(query.status)) {
       where.status = query.status as FeedbackStatusKey;
     }
@@ -142,6 +144,7 @@ export class FeedbackService {
   async stats() {
     const grouped = await this.prisma.feedback.groupBy({
       by: ["status"],
+      where: { deletedAt: null },
       _count: { _all: true },
     });
     const counts: Record<string, number> = {
@@ -161,15 +164,20 @@ export class FeedbackService {
 
   async detail(actor: AuthUser, id: string) {
     const row = await this.prisma.feedback.findUnique({ where: { id }, include: INCLUDE });
-    // 非本人且非管理员一律 404，避免通过枚举 id 窥探他人反馈
-    if (!row || (actor.role !== "admin" && row.userId !== actor.id)) {
+    // 非本人且非管理员、以及已软删除（仅存在于回收站）的反馈一律 404，
+    // 避免通过枚举 id 窥探他人反馈或已删除内容。
+    if (!row || row.deletedAt || (actor.role !== "admin" && row.userId !== actor.id)) {
       throw Errors.notFound("反馈不存在");
     }
     return this.toDto(row);
   }
 
   async reply(actor: AuthUser, id: string, dto: ReplyFeedbackDto) {
-    const exists = await this.prisma.feedback.findUnique({ where: { id }, select: { id: true } });
+    // 已软删除的反馈在回收站中，不允许再回复。
+    const exists = await this.prisma.feedback.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true },
+    });
     if (!exists) throw Errors.notFound("反馈不存在");
     const row = await this.prisma.feedback.update({
       where: { id },
@@ -185,7 +193,11 @@ export class FeedbackService {
   }
 
   async setStatus(id: string, dto: UpdateFeedbackStatusDto) {
-    const exists = await this.prisma.feedback.findUnique({ where: { id }, select: { id: true } });
+    // 已软删除的反馈在回收站中，不允许再改状态。
+    const exists = await this.prisma.feedback.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true },
+    });
     if (!exists) throw Errors.notFound("反馈不存在");
     const row = await this.prisma.feedback.update({
       where: { id },

@@ -6,6 +6,7 @@ import type {
   AiConfig,
   AiProvider,
   AiStatus,
+  SystemSettingsOverview,
   BatchResult,
   BatchReviewResult,
   Course,
@@ -195,7 +196,31 @@ export const reservationsApi = {
     // 延迟释放，既不泄漏内存也不断流。
     window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
   },
+  // ---- 候补/排队（V2.9.5）----
+  waitlist: {
+    list: (q: Record<string, string | number | undefined> = {}) =>
+      apiFetch<{ items: WaitlistRow[]; total: number }>(`/reservations/waitlist${qs(q)}`),
+    join: (body: {
+      lab_id: string; date: string; period_ids: string[];
+      client_token: string; remark?: string;
+    }) =>
+      apiFetch<WaitlistRow>('/reservations/waitlist', { method: 'POST', body: JSON.stringify(body) }),
+    cancel: (id: string) =>
+      apiFetch<WaitlistRow>(`/reservations/waitlist/${id}/cancel`, { method: 'POST' }),
+  },
 };
+
+export interface WaitlistRow {
+  id: string;
+  lab_id: string;
+  user_id: string;
+  date: string;
+  period_ids: string[];
+  status: 'waiting' | 'promoted' | 'cancelled';
+  remark: string | null;
+  created_at: string;
+  promoted_reservation_id: string | null;
+}
 
 export const requestsApi = {
   list: async (q: PageQuery & Record<string, string | number | boolean | undefined> = {}) =>
@@ -249,6 +274,21 @@ export const showcasesApi = {
   /** 后台管理列表：含草稿/待审/下架，仅管理员可用 */
   listAll: async (q: PageQuery & Record<string, string | number | undefined> = {}) =>
     asPage<Showcase>(await apiFetch(`/showcases/admin${qs(q)}`)),
+  /** V2.6.4 · 待公开审核列表：教师只返回本班学生的，管理员返回全部 */
+  reviewList: async (q: PageQuery & Record<string, string | number | undefined> = {}) =>
+    asPage<Showcase>(await apiFetch(`/showcases/review${qs(q)}`)),
+  /** V2.6.4 · 学生成果列表：教师看本班学生全部成果，管理员看全部 */
+  studentList: async (q: PageQuery & Record<string, string | number | undefined> = {}) =>
+    asPage<Showcase>(await apiFetch(`/showcases/students${qs(q)}`)),
+  /** V2.6.4 · 审核公开申请：通过（可指定可见性档位）或驳回（必须写原因） */
+  reviewPublic: (
+    id: string,
+    body: { action: 'approve' | 'reject'; note?: string; visibility?: string },
+  ) =>
+    apiFetch<Showcase>(`/showcases/${id}/review-public`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   create: (body: CreateShowcaseRequest) =>
     apiFetch<Showcase>('/showcases', { method: 'POST', body: JSON.stringify(body) }),
   get: (id: string) => apiFetch<Showcase>(`/showcases/${id}`),
@@ -277,16 +317,25 @@ export const showcasesApi = {
 };
 
 /**
- * 学生自助发布成果（V2.3 补齐 F1「发布免审」）。
+ * 学生自助发布成果 + 申请公开（V2.6.4）。
  * 走独立前缀 /student-showcases，与管理员后台资源分开，避免权限口径混淆。
  */
 export const studentShowcasesApi = {
-  /** 我发布的成果（含未生效数据） */
+  /** 我发布的成果（含未生效数据与公开申请的审核状态） */
   mine: async (q: PageQuery & Record<string, string | number | undefined> = {}) =>
     asPage<Showcase>(await apiFetch(`/student-showcases${qs(q)}`)),
-  /** 发布即生效（免审），可见性由服务端强制为校内可见 */
+  /** @deprecated V2.6.8 起学生不再自助发布成果，成果由教师 / 管理员在后台创建。 */
   publish: (body: CreateShowcaseRequest) =>
     apiFetch<Showcase>('/student-showcases', { method: 'POST', body: JSON.stringify(body) }),
+  /** 申请公开：进入待审核，等本班教师或管理员处理 */
+  requestPublic: (id: string, note?: string) =>
+    apiFetch<Showcase>(`/student-showcases/${id}/request-public`, {
+      method: 'POST',
+      body: JSON.stringify({ note }),
+    }),
+  /** 撤回申请：仅「待审核」状态可撤 */
+  cancelPublicRequest: (id: string) =>
+    apiFetch<Showcase>(`/student-showcases/${id}/request-public`, { method: 'DELETE' }),
   detail: (id: string) => apiFetch<Showcase>(`/student-showcases/${id}`),
 };
 
@@ -374,6 +423,8 @@ export const usersApi = {
       reset_password: string;
       force_revoke: boolean;
       phone: string;
+      /** V2.6.4 · 学生所在班级；空串表示解除归属 */
+      class_id: string;
     }>,
   ) => apiFetch<UserAccount>(`/users/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   remove: (id: string) => apiFetch(`/users/${id}`, { method: 'DELETE' }),
@@ -384,9 +435,9 @@ export const usersApi = {
     }),
   import: (rows: { principal: string; name: string; role: string }[]) =>
     apiFetch('/users/import', { method: 'POST', body: JSON.stringify({ rows }) }),
-  /** 教师代学生提交时按学号/姓名搜索，仅返回 id / 学号 / 姓名 */
+  /** 教师/管理员按学号或姓名搜学生；关键词为空时返回一份默认名单 */
   searchStudents: (q: string) =>
-    apiFetch<{ id: string; principal: string; name: string }[]>(
+    apiFetch<{ id: string; principal: string; name: string; class_name: string | null }[]>(
       `/users/students/search${qs({ q })}`,
     ),
   registrations: async (q: { status?: string; role?: string; page?: number; limit?: number } = {}) =>
@@ -402,6 +453,18 @@ export const usersApi = {
     apiFetch<BatchResult>('/users/registrations/batch', {
       method: 'POST',
       body: JSON.stringify({ ids, action, reason }),
+    }),
+  /** V2.6.9 · 昵称审核 */
+  nicknameRequests: (status = 'pending') =>
+    apiFetch<{ items: import('../types/api').NicknameRequest[] }>(`/users/nickname-requests?status=${status}`),
+  approveNickname: (id: string) =>
+    apiFetch<{ ok: boolean; message: string }>(`/users/nickname-requests/${id}/approve`, {
+      method: 'POST',
+    }),
+  rejectNickname: (id: string, reason: string) =>
+    apiFetch<{ ok: boolean; message: string }>(`/users/nickname-requests/${id}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
     }),
 };
 
@@ -459,8 +522,27 @@ export const aiApi = {
     }),
 };
 
-/** 实验室实拍图上传；FormData 由 apiFetch 自动处理，不强设 Content-Type。 */
-export const uploadsApi = {
+/**
+ * V2.6.4 · 管理员系统设置（维护模式 / 服务重启 / 运行状态）。
+ *
+ * 重启接口只登记请求，真正执行在宿主守护脚本上 ——
+ * 容器里没有 docker 客户端，也不该挂宿主 socket 进来。
+ */
+export const systemSettingsApi = {
+  overview: () => apiFetch<SystemSettingsOverview>('/system-settings'),
+  setMaintenance: (body: { enabled: boolean; message?: string }) =>
+    apiFetch<SystemSettingsOverview['maintenance']>('/system-settings/maintenance', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  requestRestart: (body: { confirm: string }) =>
+    apiFetch<{ nonce: string; requested_at: string; requested_by_name?: string }>(
+      '/system-settings/restart',
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
+};
+
+/** 实验室实拍图上传；FormData 由 apiFetch 自动处理，不强设 Content-Type。 */export const uploadsApi = {
   upload: (file: File) => {
     const fd = new FormData();
     fd.append('file', file);
@@ -481,5 +563,20 @@ export async function exportExcel(resource: string) {
   a.href = url;
   a.download = `${resource}.xlsx`;
   a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** 成长档案 Excel：按学生导出多工作表档案（与 JSON 版同源）。 */
+export async function exportGrowthExcel(studentId: string, schoolYear?: string) {
+  const query = schoolYear ? qs({ school_year: schoolYear }) : '';
+  const res = await apiFetch<Response>(`/exports/growth/${encodeURIComponent(studentId)}${query}`, { raw: true });
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `成长档案_${studentId}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
   URL.revokeObjectURL(url);
 }

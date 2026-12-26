@@ -112,6 +112,12 @@ export class GrowthSuiteController {
     return this.service.labHeatmap(user, q);
   }
 
+  /** 智能时段推荐：冷门时段优先（V2.9.5）。 */
+  @Get('recommend-slots')
+  recommendSlots(@CurrentUser() user: AuthUser, @Query() q: Q) {
+    return this.service.recommendSlots(user, q);
+  }
+
   @Get('equipment')
   listEquipment(@CurrentUser() user: AuthUser, @Query() q: Q) {
     return this.service.listEquipment(user, q);
@@ -247,7 +253,7 @@ export class GrowthSuiteController {
 
   @Get('showcase/:showcaseId/evidence')
   showcaseEvidence(@CurrentUser() user: AuthUser, @Param('showcaseId') showcaseId: string) {
-    return this.service.showcaseEvidence(showcaseId);
+    return this.service.showcaseEvidence(user, showcaseId);
   }
 
   @Post('showcase/:showcaseId/evidence')

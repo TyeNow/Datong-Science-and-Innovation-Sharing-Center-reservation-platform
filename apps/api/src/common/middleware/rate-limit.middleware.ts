@@ -128,12 +128,16 @@ export class RateLimitMiddleware implements NestMiddleware {
 
   /** 登录类请求的两道闸：按凭据分桶 + 按 IP 的总量闸，取更紧的那个放行。 */
   private async checkAuth(req: Request, ip: string): Promise<GateResult> {
-    const ipGate = await globalAuthIpLimiter.hit(`auth:ip:${ip}`);
     const hint = credentialHint(req);
+    // 两道闸互不依赖：并发打，别让两次 DB 往返串行叠加到登录延迟上。
     // 无稳定凭据（例如微信一次性 code）时跳过凭据闸，否则全校会挤在同一个小桶里。
-    if (!hint) return { ...ipGate, limit: globalAuthIpLimiter.max };
-    // key 不带路径族：AuthService 登录成功后要用同一个 key 清桶。
-    const perCred = await globalAuthLimiter.hit(authCredentialKey(hint));
+    const ipHit = globalAuthIpLimiter.hit(`auth:ip:${ip}`);
+    const credHit = hint
+      ? // key 不带路径族：AuthService 登录成功后要用同一个 key 清桶。
+        globalAuthLimiter.hit(authCredentialKey(hint))
+      : null;
+    const [ipGate, perCred] = await Promise.all([ipHit, credHit]);
+    if (!perCred) return { ...ipGate, limit: globalAuthIpLimiter.max };
     if (!perCred.allowed) return { ...perCred, limit: globalAuthLimiter.max };
     if (!ipGate.allowed) return { ...ipGate, limit: globalAuthIpLimiter.max };
     return {

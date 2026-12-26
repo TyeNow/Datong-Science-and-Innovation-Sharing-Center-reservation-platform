@@ -2,8 +2,9 @@ import { Button } from 'antd';
 import { Link, useNavigate } from 'react-router-dom';
 import { LogoutOutlined } from '../icons';
 import { clearSession, getToken, getUser } from '../stores/session';
+import { HomeThemeToggle } from './HomeThemeToggle';
 
-/** 登录/注册页共用页头：始终可返回主页；已有会话时可退出登录。 */
+/** 登录/注册页共用页头：始终可返回主页；主题切换与首页同步。 */
 export function AuthHeader() {
   const nav = useNavigate();
   const hasSession = Boolean(getToken() && getUser());
@@ -35,6 +36,7 @@ export function AuthHeader() {
             退出登录
           </Button>
         ) : null}
+        <HomeThemeToggle />
         <Link to="/" className="auth-back">
           返回主页
         </Link>

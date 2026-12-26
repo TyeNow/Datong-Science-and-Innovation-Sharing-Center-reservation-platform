@@ -97,9 +97,15 @@ export class ShowcaseDeletionService {
   async submit(actor: AuthUser, dto: CreateDeletionRequestDto) {
     const showcase = await this.prisma.showcase.findFirst({
       where: { id: dto.showcase_id, deletedAt: null },
-      select: { id: true, title: true },
+      // V2.7.13 · 学生只能对自己名下的成果发起删除申请；带上 authorId 做归属校验。
+      select: { id: true, title: true, authorId: true },
     });
     if (!showcase) throw Errors.notFound("成果不存在或已删除");
+    // V2.7.13 · 此前缺这道校验，学生可拿他人成果 id 提交删除申请，审核通过后误删他人成果。
+    // 教师 / 管理员代学生提交不受限（他们的职责就是管理成果）。
+    if (actor.role === "student" && showcase.authorId !== actor.id) {
+      throw Errors.forbidden("只能申请删除自己名下的成果");
+    }
 
     const pending = await this.prisma.showcaseDeletionRequest.findFirst({
       where: { showcaseId: dto.showcase_id, status: "pending" },

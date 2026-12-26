@@ -24,7 +24,7 @@ export class AuthRepository {
     });
   }
 
-  createRegistration(data: Prisma.UserCreateInput) {
+  createRegistration(data: Prisma.UserUncheckedCreateInput) {
     return this.prisma.user.create({ data });
   }
 
@@ -88,5 +88,17 @@ export class AuthRepository {
 
   findById(id: string) {
     return this.prisma.user.findFirst({ where: { id, deletedAt: null } });
+  }
+
+  /** 提交昵称待审：只写 pending，不动 name —— 显示名要等审核通过才换。 */
+  submitNickname(id: string, nickname: string) {
+    return this.prisma.user.updateMany({
+      where: { id, deletedAt: null },
+      data: {
+        nicknamePending: nickname,
+        nicknameStatus: "pending",
+        nicknameRejectReason: null,
+      },
+    });
   }
 }

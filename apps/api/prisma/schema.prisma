@@ -104,6 +104,15 @@ enum ShowcaseVisibility {
   internet_public
 }
 
+/// V2.6.4 · 学生成果的公开申请流转。
+/// none = 从未申请；pending = 待审核；approved = 已通过；rejected = 被驳回。
+enum ShowcasePublicRequest {
+  none
+  pending
+  approved
+  rejected
+}
+
 enum ConsentStatus {
   unverified
   verified
@@ -111,6 +120,26 @@ enum ConsentStatus {
 }
 
 /// 意见反馈分类：教师 / 学生提交时选择，便于实验员分拣。
+/// 活动与比赛：通知的可见对象（文章级设置）
+enum ActivityVisibility {
+  teacher
+  student
+  both
+
+  // 0047 迁移创建的是小写数据库类型，这里显式映射，避免 Prisma 生成
+  // "public.ActivityVisibility" 这种不存在的类型名（线上 42704）。
+  @@map("activity_visibility")
+}
+
+/// 活动与比赛：通知状态流转（草稿 → 已发布 → 已下架，下架可重发）
+enum ActivityStatus {
+  draft
+  published
+  off_shelf
+
+  @@map("activity_status")
+}
+
 enum FeedbackCategory {
   lab
   reservation
@@ -167,6 +196,14 @@ model User {
   /// 查询一律走 findFirst({ where: { principal, deletedAt: null } })，能命中该索引。
   principal                String
   name                     String
+  /// 昵称（V2.6.9）。展示优先用 nickname；改昵称要先审核，通过后写这里。
+  nickname                 String?            @map("nickname") @db.VarChar(64)
+  /// 待审昵称：学生提交后先落这里，管理员通过后才写回 name/nickname。
+  nicknamePending          String?            @map("nickname_pending") @db.VarChar(64)
+  /// none / pending / approved / rejected
+  nicknameStatus           String             @default("none") @map("nickname_status") @db.VarChar(16)
+  nicknameRejectReason     String?            @map("nickname_reject_reason")
+  nicknameReviewedAt       DateTime?          @map("nickname_reviewed_at") @db.Timestamptz(6)
   role                     UserRole
   passwordHash             String             @map("password_hash")
   tokenVer                 Int                @default(1) @map("token_ver")
@@ -179,6 +216,8 @@ model User {
   registrationRejectReason String?            @map("registration_reject_reason")
   /// 学生班级或教师教研组，如 高一二班 / 信息技术组
   className                String?            @map("class_name")
+  /// 学生所属班级（指向 classes.id）。教师不带此字段——教师用 TeacherClass 关联表。
+  classId                   String?            @map("class_id") @db.Uuid
   /// 年级或学段，如 高一 / 高二 / 教师
   grade                    String?            @map("grade")
   /// 用于小程序手机号登录的绑定；仅管理员或学生本人登记
@@ -204,10 +243,13 @@ model User {
   equipmentLoans           V2EquipmentLoan[]
   showcases                Showcase[]              @relation("ShowcaseAuthor")
   reservations             Reservation[]       @relation("ReservationOwner")
+  waitlists                ReservationWaitlist[] @relation("WaitlistOwner")
   experimentRequests       ExperimentRequest[]
   enrollments              Enrollment[]
   notifications            Notification[]
   feedbacks                Feedback[]          @relation("FeedbackAuthor")
+  activityNoticesCreated   ActivityNotice[]    @relation("ActivityNoticeCreator")
+  activitySubmissions      ActivitySubmission[] @relation("ActivitySubmissionStudent")
   repliedFeedbacks         Feedback[]          @relation("FeedbackReplier")
   verifiedLabs             Lab[]               @relation("LabVerifier")
   idempotencyKeys          IdempotencyKey[]
@@ -216,9 +258,79 @@ model User {
   migrationBatchesUploaded MigrationBatch[]    @relation("MigrationUploader")
   migrationBatchesReviewed MigrationBatch[]    @relation("MigrationReviewer")
   migrationBatchesCutover  MigrationBatch[]    @relation("MigrationCutover")
+  taughtClasses            TeacherClass[]      @relation("TeacherClassTeacher")
+  ownedClasses             Class[]             @relation("ClassCreatedBy")
+  studentClass             Class?              @relation("StudentClass", fields: [classId], references: [id], onDelete: SetNull)
+  systemSettingsUpdated    SystemSetting[]     @relation("SystemSettingUpdatedBy")
 
   @@index([approvalStatus, createdAt])
   @@map("users")
+}
+
+/// 班级主表（V2.6.4）。
+///
+/// 此前全库班级都是散落在 6+ 张表里的自由文本 class_name（「高一五班」），
+/// 带来两个硬伤：
+///   1) 教师带哪几个班无处可存 —— users.class_name 是单值，且教师那格放的是教研组；
+///   2) 「班级每学年进一个年级」没有单一事实源，只能跨表刷字符串，
+///      历史数据会被改写，跨学年也对不齐。
+///
+/// 现在 class_name 降级为「冗余快照」（写入时同步一份，供历史表与外部系统对齐），
+/// 真实归属由 class_id 承担。学年推进时只改 classes 一行的 grade，
+/// 历史表里的 class_name 保持原样，于是「高一五班去年 → 高二五班今年」
+/// 在同一张表里能同时存在。
+model Class {
+  id           String    @id @default(uuid()) @db.Uuid
+  /// 班级全名，如「高一五班」。同一年内唯一。
+  name         String    @db.VarChar(64)
+  /// 年级，如 高一 / 高二 / 高三
+  grade        String    @db.VarChar(32)
+  /// 所属学年，如 2026-2027
+  schoolYear   String    @map("school_year") @db.VarChar(16)
+  /// 班主任教师（可空；多带班时以 TeacherClass 关联表为准）
+  headTeacherId String?  @map("head_teacher_id") @db.Uuid
+  createdById  String?   @map("created_by") @db.Uuid
+  /// 排序号（同年级内）
+  sortNo       Int       @default(0) @map("sort_no")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  students      User[]          @relation("StudentClass")
+  teachers      TeacherClass[]
+  createdBy     User?           @relation("ClassCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([schoolYear, name])
+  @@index([grade, schoolYear])
+  @@map("classes")
+}
+
+/// 教师 ↔ 班级 多对多关联（V2.6.4）。
+///
+/// 规则：
+///   · 管理员在「账号与权限」里指派老师的班级归属；
+///   · 老师首次登录改密时可自己选班级（此时管理员指派为空则以老师自选为准）；
+///   · 老师一旦「确认」，归属就锁定，之后只有管理员能改。
+///     —— 用 confirmedAt 是否为空表达「已确认」，不额外加状态枚举。
+model TeacherClass {
+  id         String    @id @default(uuid()) @db.Uuid
+  teacherId  String    @map("teacher_id") @db.Uuid
+  classId    String    @map("class_id") @db.Uuid
+  /// 是否班主任
+  isHead     Boolean   @default(false) @map("is_head")
+  /// 老师自己确认的时间；非空表示已锁定，只有管理员能改
+  confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  /// 管理员指派时间
+  assignedAt DateTime  @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  teacher User  @relation("TeacherClassTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
+  class   Class @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  @@unique([teacherId, classId])
+  @@index([classId])
+  @@map("teacher_classes")
 }
 
 model KioskSession {
@@ -277,6 +389,7 @@ model Lab {
   verifier           User?               @relation("LabVerifier", fields: [verifiedBy], references: [id])
   aliases            LabAlias[]
   reservations       Reservation[]
+  waitlists          ReservationWaitlist[]
   experimentRequests ExperimentRequest[]
   courses            Course[]
   equipmentLinks     V2EquipmentLab[]
@@ -352,6 +465,33 @@ model Reservation {
   @@index([source, sourceId])
   @@index([groupId])
   @@map("reservations")
+}
+
+/// 预约候补/排队（V2.9.5）。独立于 reservations 主表——主表有 GiST 时段排他约束，
+/// 候补若写进主表会误占时段。候补只在时段释放后按先来后到 FIFO 转正成正式预约。
+/// 与签到/到场核验无关，本表不含任何签到字段。
+model ReservationWaitlist {
+  id                    String    @id @default(uuid()) @db.Uuid
+  labId                 String    @map("lab_id") @db.Uuid
+  userId                String    @map("user_id") @db.Uuid
+  date                  DateTime  @db.Date
+  periodIds             String[]  @map("period_ids") @db.Uuid
+  startsAt              DateTime  @map("starts_at") @db.Timestamptz(6)
+  endsAt                DateTime  @map("ends_at") @db.Timestamptz(6)
+  status                String    @default("waiting") @db.VarChar(16)
+  clientToken           String    @map("client_token") @db.VarChar(64)
+  promotedReservationId String?   @map("promoted_reservation_id") @db.Uuid
+  remark                String?
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  lab  Lab  @relation(fields: [labId], references: [id])
+  user User @relation("WaitlistOwner", fields: [userId], references: [id])
+
+  @@index([labId, date, status, createdAt])
+  @@index([userId, createdAt])
+  @@unique([clientToken])
+  @@map("reservation_waitlists")
 }
 
 model ExperimentRequest {
@@ -481,6 +621,16 @@ model Showcase {
   authorId          String?            @map("author_id") @db.Uuid
   status            ShowcaseStatus     @default(pending_review)
   visibility        ShowcaseVisibility @default(school_only)
+  /// V2.6.4 · 学生成果的「申请公开」状态。
+  /// 学生成果默认只在后台自己可见（首页的成果墙是另一批数据），
+  /// 学生勾选「申请公开」后进入 pending，由本班教师或管理员审核；
+  /// 审核通过才允许把 visibility 提到 school_only 以上。
+  publicRequest     ShowcasePublicRequest @default(none) @map("public_request")
+  /// 公开申请被驳回的原因，直接给学生看
+  publicRequestNote String?            @map("public_request_note") @db.VarChar(500)
+  publicRequestAt   DateTime?          @map("public_request_at") @db.Timestamptz(6)
+  publicReviewedBy  String?            @map("public_reviewed_by") @db.Uuid
+  publicReviewedAt  DateTime?          @map("public_reviewed_at") @db.Timestamptz(6)
   containsMinors    Boolean            @default(false) @map("contains_minors")
   consentStatus     ConsentStatus      @default(unverified) @map("consent_status")
   consentVerifiedBy String?            @map("consent_verified_by") @db.Uuid
@@ -620,6 +770,23 @@ model FeatureFlag {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("feature_flags")
+}
+
+/// V2.6.4 · 系统设置（管理员「系统设置」页）。
+///
+/// 为什么单独建表而不复用 feature_flags：
+/// feature_flags 是给业务灰度用的（key + enabled + rollouts），
+/// 而系统设置需要「谁在什么时候改了什么」的可追溯性，
+/// 也需要维护模式这种带说明文字的状态。
+model SystemSetting {
+  key       String   @id @db.VarChar(64)
+  value     Json     @default("{}") @db.JsonB
+  updatedBy String?  @map("updated_by") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  updatedByUser User? @relation("SystemSettingUpdatedBy", fields: [updatedBy], references: [id], onDelete: SetNull)
+
+  @@map("system_settings")
 }
 
 model ReservationPeriodSlot {
@@ -1651,4 +1818,58 @@ model V2DefensePackage {
 
   @@index([projectId])
   @@map("v2_defense_packages")
+}
+
+/// 活动与比赛 · 通知（管理员发布，按 visibility 控制可见范围）
+model ActivityNotice {
+  id            String             @id @default(uuid()) @db.Uuid
+  title         String             @db.VarChar(200)
+  /// 富文本正文（已按白名单清洗的 HTML）
+  content       String
+  /// 可见对象：teacher / student / both
+  visibility    ActivityVisibility @default(teacher)
+  /// 状态：draft / published / off_shelf
+  status        ActivityStatus     @default(draft)
+  /// 报名/提交截止，可空表示不限
+  deadlineAt    DateTime?          @map("deadline_at") @db.Timestamptz(6)
+  /// 参赛附件（storage_key 数组）：实验员提供的 Word 表格等供学生下载填写
+  attachments   String[]           @default([])
+  createdById   String             @map("created_by") @db.Uuid
+  publishedAt   DateTime?          @map("published_at") @db.Timestamptz(6)
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt     DateTime?          @map("deleted_at") @db.Timestamptz(6)
+
+  creator      User                 @relation("ActivityNoticeCreator", fields: [createdById], references: [id])
+  submissions  ActivitySubmission[]
+
+  @@index([status, visibility, createdAt])
+  @@index([createdById])
+  @@map("activity_notices")
+}
+
+/// 活动与比赛 · 参赛提交（仅学生，单次，软删除；附件仅管理员可下载）
+model ActivitySubmission {
+  id          String    @id @default(uuid()) @db.Uuid
+  noticeId    String    @map("notice_id") @db.Uuid
+  studentId   String    @map("student_id") @db.Uuid
+  /// 通用字段：作品名称、参赛方向、作品说明、联系方式
+  workTitle   String    @map("work_title") @db.VarChar(200)
+  direction   String    @db.VarChar(120)
+  description String
+  contact     String?   @db.VarChar(200)
+  /// 学生回传的参赛附件（storage_key 数组）：Word / 图片 / PDF / Excel
+  attachments String[]  @default([])
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  notice  ActivityNotice @relation(fields: [noticeId], references: [id])
+  student User           @relation("ActivitySubmissionStudent", fields: [studentId], references: [id])
+
+  /// 单次提交口径由迁移 0047 的部分唯一索引维护（deleted_at IS NULL），
+  /// 软删除后学生可重新提交；Prisma 不支持带 WHERE 的唯一约束，故不写 @@unique。
+  @@index([noticeId, createdAt])
+  @@index([studentId])
+  @@map("activity_submissions")
 }

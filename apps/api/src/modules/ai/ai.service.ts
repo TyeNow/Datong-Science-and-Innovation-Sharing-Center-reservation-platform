@@ -164,10 +164,15 @@ export class AiService {
 
     // 各厂商路径不统一：OpenAI 系常见 /v1/models，也有厂商直接提供 /models。
     // 依次尝试，第一个返回 2xx 的即视为有效，避免换个厂商就拉不到模型。
+    // 候选必须包含「填什么地址就试什么地址」：管理员把地址填成带 /v1 的前缀时，
+    // 真正可用的就是 {前缀}/models，只按根目录拼会漏掉。
     const root = baseUrl.replace(/\/v1$/, "").replace(/\/+$/, "");
-    const urls = [baseUrl, `${root}/v1/models`, `${root}/models`].filter(
-      (u, i, arr) => /\/models$/.test(u) && arr.indexOf(u) === i,
-    );
+    const urls = [
+      ...(/\/models$/.test(baseUrl) ? [baseUrl] : []),
+      `${baseUrl}/models`,
+      `${root}/v1/models`,
+      `${root}/models`,
+    ].filter((u, i, arr) => arr.indexOf(u) === i);
     let text = "";
     let usedUrl = "";
     let lastError = "";
@@ -186,17 +191,30 @@ export class AiService {
       }
     }
     if (!text) {
-      throw Errors.internal(`未能从厂商获取模型列表（${lastError}）；可直接手动填写模型名`);
+      // 用 validation 而不是 internal：这是管理员填错地址/密钥，5xx 会被全局过滤器脱敏成
+      // 「服务器内部错误」，管理员就看不到「哪个地址没通」这类可操作的中文提示了。
+      throw Errors.validation(
+        `未能从厂商获取模型列表（${lastError || "厂商未响应"}）；请检查 API 地址与密钥，也可直接手动填写模型名`,
+      );
     }
-    let payload: Record<string, unknown>;
+    let payload: unknown;
     try {
-      payload = JSON.parse(text) as Record<string, unknown>;
+      payload = JSON.parse(text) as unknown;
     } catch {
-      throw Errors.internal("厂商返回了无法解析的模型列表");
+      throw Errors.validation("厂商返回的内容无法解析成模型列表，请检查 API 地址是否填对");
     }
-    const raw = (payload.data ?? payload.models ?? []) as Array<{ id?: string; name?: string } | string>;
+    // 各厂商字段名不统一：OpenAI 系是 {data:[{id}]}，有的厂商是 {models:[...]}，
+    // 也有的直接把数组放在顶层。逐个兼容，避免换个厂商就解析不出模型名。
+    const source = Array.isArray(payload)
+      ? payload
+      : ((payload as { data?: unknown; models?: unknown })?.data ??
+        (payload as { models?: unknown })?.models ??
+        []);
+    const raw = (Array.isArray(source) ? source : []) as Array<
+      { id?: string; name?: string; model?: string } | string
+    >;
     const ids = raw
-      .map((x) => (typeof x === "string" ? x : x.id || x.name || ""))
+      .map((x) => (typeof x === "string" ? x : x.id || x.name || x.model || ""))
       .filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 120);
     const models = [...new Set(ids)].sort().slice(0, 100);
     if (!models.length) throw Errors.validation("该厂商未返回可用模型，可直接手动填写模型名");

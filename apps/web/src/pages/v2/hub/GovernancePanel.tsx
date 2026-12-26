@@ -1,6 +1,7 @@
 import { Button, Input, Popconfirm, Space, Table, Tag } from 'antd';
 import { useState } from 'react';
 import { suiteApi, type SuiteRow } from '../../../services/suite';
+import { exportGrowthExcel } from '../../../services/resources';
 import { LoadBox, Panel, StatCard, asList, asText, fmtDay, notifyErr, notifyOk, useLoader } from './HubCommon';
 
 /**
@@ -51,6 +52,23 @@ export function GovernancePanel() {
       audit.reload();
     } catch (e) {
       notifyErr(e instanceof Error ? e.message : '解冻失败');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function doExportExcel() {
+    if (!studentId) {
+      notifyErr('请填写学生编号 UUID');
+      return;
+    }
+    setBusy(true);
+    try {
+      await exportGrowthExcel(studentId, year || undefined);
+      notifyOk('成长档案 Excel 已导出');
+      exports.reload();
+    } catch (e) {
+      notifyErr(e instanceof Error ? e.message : '导出失败');
     } finally {
       setBusy(false);
     }
@@ -172,6 +190,7 @@ export function GovernancePanel() {
               onChange={(e) => setStudentId(e.target.value.trim())}
             />
             <Button size="small" type="primary" loading={busy} onClick={() => void doExport()}>导出 JSON</Button>
+            <Button size="small" loading={busy} onClick={() => void doExportExcel()}>导出 Excel</Button>
             <Button size="small" onClick={exports.reload}>刷新</Button>
           </Space>
         }

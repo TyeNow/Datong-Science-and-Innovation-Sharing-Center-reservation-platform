@@ -24,12 +24,15 @@ export function GlitchLine({ text }: { text: string }) {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
     let timer = 0;
+    let offTimer = 0;
     let alive = true;
 
     const fire = () => {
       if (!alive) return;
       el.classList.add('is-glitching');
-      window.setTimeout(() => el.classList.remove('is-glitching'), 680);
+      // 这个句柄必须留着：组件在 680ms 内卸载时，回调仍会去改一个已脱离
+      // DOM 的节点。PublicHomePage 里的同款 glitch 就是分别清 burst/off 两个句柄。
+      offTimer = window.setTimeout(() => el.classList.remove('is-glitching'), 680);
       timer = window.setTimeout(fire, 4500 + Math.random() * 4500);
     };
 
@@ -38,6 +41,8 @@ export function GlitchLine({ text }: { text: string }) {
     return () => {
       alive = false;
       window.clearTimeout(timer);
+      window.clearTimeout(offTimer);
+      el.classList.remove('is-glitching');
     };
   }, []);
 

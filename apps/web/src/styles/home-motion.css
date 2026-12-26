@@ -141,11 +141,10 @@
 .pub-marquee-track {
   display: flex;
   width: max-content;
+  /* 两组完全同源，位移 -50% 时首尾严格接上；linear + infinite 保证匀速无缝，
+     hover 不再暂停 —— 用户要的是鼠标停留时也一直滚。 */
   animation: pub-marquee-scroll 30s linear infinite;
   will-change: transform;
-}
-.pub-marquee:hover .pub-marquee-track {
-  animation-play-state: paused;
 }
 .pub-marquee-group {
   display: flex;
@@ -387,10 +386,13 @@
   border-block: 0;
   /* 顶色 = 首屏底色，垂直方向再暗半档，衔接处看不出接缝 */
   background: linear-gradient(180deg, var(--ink) 0%, var(--ink) 46%, #092236 100%);
-  /* 微倾斜 + 两端撑出视口，转出来的斜角藏在视口外 */
-  transform: rotate(-0.9deg);
-  margin-inline: calc(50% - 53vw);
-  width: 106vw;
+  /* V2.7.11：既水平、又真正铺满整个视口。
+     .pub-main 有 max-width（约 1080px）且居中，margin-inline:auto；
+     子元素 width:100% 只等于容器宽，两边会露出底色。用 100vw 取视口宽，
+     再用 calc(50% - 50vw) 让左右各伸到视口边缘 —— 保持水平不倾斜。 */
+  transform: none;
+  width: 100vw;
+  margin-inline: calc(50% - 50vw);
   padding-block: 4px;
 }
 /* drift 层：transform 由 JS 写入 --marquee-drift（px），与 track 动画叠加 */

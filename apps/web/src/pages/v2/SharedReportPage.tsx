@@ -1,4 +1,5 @@
 import { Button, Empty, Spin } from 'antd';
+import { DeveloperCredit } from '../../components/DeveloperCredit';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { SafetyCertificateOutlined } from '../../icons';
@@ -36,7 +37,7 @@ export function SharedReportPage() {
         </Spin>
         <div className="v2-shared-foot">
           <SafetyCertificateOutlined /> 本页面为只读分享，不含量表原始分数；请勿转发，过期自动失效。
-          <span>开发者 TyeNow · Copyright © 成都市第二十中学校</span>
+          <DeveloperCredit variant="inline" />
         </div>
       </div>
     </div>

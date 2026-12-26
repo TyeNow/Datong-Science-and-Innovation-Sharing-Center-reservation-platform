@@ -4,6 +4,7 @@ import { BatchBar } from '../../components/BatchBar';
 import { EmptyState } from '../../components/EmptyState';
 import { formatDate } from '../../lib/format';
 import { usersApi } from '../../services/resources';
+import { ClassAssignmentModal } from './ClassAssignmentModal';
 import type { Role, UserAccount, UserPermissionAction } from '../../types/api';
 
 const ROLE_META: Record<Role, { label: string; color: string }> = {
@@ -32,6 +33,7 @@ export function AdminUsersPage() {
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [selected, setSelected] = useState<string[]>([]);
   const [editing, setEditing] = useState<UserAccount | null>(null);
+  const [assigning, setAssigning] = useState<UserAccount | null>(null);
   const [error, setError] = useState('');
 
   async function load() {
@@ -152,9 +154,13 @@ export function AdminUsersPage() {
               render: (s: string) => <Badge status={s === 'active' ? 'success' : 'error'} text={s === 'active' ? '启用' : '停用'} />,
             },
             {
-              title: '班级 / 教研组',
-              width: 150,
-              render: (_, u) => <span className="meta">{u.class_name || u.grade || '—'}</span>,
+              title: '所在班级 / 教研组',
+              width: 160,
+              render: (_, u) => (
+                <span className="meta">
+                  {u.role === 'teacher' ? u.class_name || u.grade || '—' : u.class_name || '未分班'}
+                </span>
+              ),
             },
             {
               title: '手机号',
@@ -168,11 +174,16 @@ export function AdminUsersPage() {
             },
             {
               title: '操作',
-              width: 150,
+              width: 210,
               fixed: 'right',
               render: (_, u) => (
                 <div className="row">
                   <Button className="touch" size="small" onClick={() => setEditing(u)}>设置权限</Button>
+                  {u.role !== 'admin' ? (
+                    <Button className="touch" size="small" onClick={() => setAssigning(u)}>
+                      {u.role === 'teacher' ? '任教班级' : '所在班级'}
+                    </Button>
+                  ) : null}
                   <Button className="touch" size="small" danger onClick={() => deleteOne(u)}>删除</Button>
                 </div>
               ),
@@ -182,6 +193,14 @@ export function AdminUsersPage() {
       )}
 
       <EditModal item={editing} onClose={() => setEditing(null)} onOk={() => void load()} />
+      <ClassAssignmentModal
+        item={assigning}
+        onClose={() => setAssigning(null)}
+        onSaved={() => {
+          message.success('班级归属已保存');
+          void load();
+        }}
+      />
     </div>
   );
 }

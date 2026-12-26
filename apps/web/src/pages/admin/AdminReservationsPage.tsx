@@ -395,7 +395,7 @@ export function AdminReservationsPage() {
           <Badge
             count={counts[t.key]}
             showZero
-            color={t.key === 'pending' && counts.pending > 0 ? '#d46b08' : '#bfbfbf'}
+            color={t.key === 'pending' && counts.pending > 0 ? 'var(--rp-warn)' : 'var(--rp-muted)'}
             style={{ marginLeft: 6, fontSize: 11 }}
           />
         ) : null}

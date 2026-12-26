@@ -2,8 +2,10 @@ import { Injectable } from "@nestjs/common";
 import { Errors } from "../../common/errors/app-error";
 import { AuthUser } from "../../common/guards/auth.types";
 import { PrismaService } from "../../common/prisma/prisma.service";
+import { Prisma } from "../../generated/prisma";
 import { insertReservation } from "../reservations/occupancy.util";
 import { LabsService } from "../labs/labs.service";
+import { CreateMigrationBatchDto } from "./dto/create-migration-batch.dto";
 
 type StagingRow = {
   lab_id: string;
@@ -25,18 +27,21 @@ export class MigrationsService {
     return this.prisma.migrationBatch.findMany({ orderBy: { createdAt: "desc" } });
   }
 
-  async create(actor: AuthUser, body: { kind: "timetable" | "activity" | "occupancy"; rows: StagingRow[] }) {
+  async create(actor: AuthUser, body: CreateMigrationBatchDto) {
     const batch = await this.prisma.migrationBatch.create({
       data: {
         kind: body.kind,
         uploadedBy: actor.id,
         rows: {
-          create: body.rows.map((payload, i) => ({
-            rowNo: i + 1,
-            payloadJson: payload,
-            validationStatus: payload.lab_id ? "valid" : "invalid",
-            errorCodes: payload.lab_id ? [] : ["MISSING_LAB"],
-          })),
+          create: body.rows.map((raw, i) => {
+            const payload = raw as Partial<StagingRow>;
+            return {
+              rowNo: i + 1,
+              payloadJson: raw as Prisma.InputJsonValue,
+              validationStatus: payload.lab_id ? "valid" : "invalid",
+              errorCodes: payload.lab_id ? [] : ["MISSING_LAB"],
+            };
+          }),
         },
       },
       include: { rows: true },

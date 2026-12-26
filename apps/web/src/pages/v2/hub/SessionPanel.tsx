@@ -490,7 +490,7 @@ export function SessionPanel() {
             <div className="meta" style={{ marginTop: 6 }}>已上传 {images.length} 张，签到提交后会一并入档。</div>
           ) : null}
           {stagedPhotos > 0 ? (
-            <div className="meta" style={{ marginTop: 6, color: '#d46b08' }}>
+            <div className="meta" style={{ marginTop: 6, color: 'var(--rp-warn)' }}>
               本机暂存 {stagedPhotos} 张现场照片，联网后会先上传、再随签到一起入档。
             </div>
           ) : null}

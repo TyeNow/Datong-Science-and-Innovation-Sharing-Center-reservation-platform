@@ -1,4 +1,5 @@
 import { Alert, Button, Checkbox, Empty, Form, Input, Spin, Tag } from 'antd';
+import { DeveloperCredit } from '../../components/DeveloperCredit';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { SafetyCertificateOutlined, CloseCircleOutlined } from '../../icons';
@@ -243,7 +244,7 @@ export function ConsentSignPage() {
         </Spin>
         <div className="v2-shared-foot">
           <SafetyCertificateOutlined /> 本页面不收集身份证号等敏感信息；签署与撤回均会留痕，便于学校与您核对。
-          <span>开发者 TyeNow · Copyright © 成都市第二十中学校</span>
+          <DeveloperCredit variant="inline" />
         </div>
       </div>
     </div>

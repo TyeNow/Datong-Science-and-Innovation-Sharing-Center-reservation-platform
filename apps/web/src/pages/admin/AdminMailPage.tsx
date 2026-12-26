@@ -78,7 +78,7 @@ export function AdminMailPage() {
         <div>
           <div>{v}</div>
           {r.error ? (
-            <div className="meta" style={{ color: '#c2410c' }}>
+            <div className="meta" style={{ color: 'var(--rp-danger)' }}>
               {r.error.slice(0, 120)}
             </div>
           ) : null}

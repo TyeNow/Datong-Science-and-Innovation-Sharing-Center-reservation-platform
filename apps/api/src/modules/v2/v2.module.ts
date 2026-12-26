@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { NotificationsRepository } from "../notifications/notifications.repository";
+import { ClassesModule } from "../classes/classes.module";
 import { V2Controller } from "./v2.controller";
 import { V2Service } from "./v2.service";
 import { V2ExtController } from "./v2-ext.controller";
@@ -23,10 +24,15 @@ import { ParentFeedbackController } from "./parent-feedback.controller";
 import { MinorConsentController } from "./minor-consent.controller";
 import { LabFloorPlanService } from "./lab-floor-plan.service";
 import { LabFloorPlanController } from "./lab-floor-plan.controller";
+import { ConflictCalendarService } from "./conflict-calendar.service";
+import { ConflictCalendarController } from "./conflict-calendar.controller";
+import { YearArchiveGuard } from "./year-archive.guard";
 
 @Module({
-  imports: [UploadsModule],
-  controllers: [V2Controller, V2ExtController, GrowthSuiteController, SafetyCheckController, ClassPortraitController, FailureArchiveController, MinorConsentController, ProjectLifecycleController, ParentFeedbackController, LabFloorPlanController],
+  // ClassesModule 提供「谁能看哪个班」的唯一口径（teacher_classes 关联表），
+  // 班级画像与共建列表都靠它收窄范围，不各自写一遍过滤。
+  imports: [UploadsModule, ClassesModule],
+  controllers: [V2Controller, V2ExtController, GrowthSuiteController, SafetyCheckController, ClassPortraitController, FailureArchiveController, MinorConsentController, ProjectLifecycleController, ParentFeedbackController, LabFloorPlanController, ConflictCalendarController],
   providers: [
     V2Service,
     V2ExtService,
@@ -41,7 +47,9 @@ import { LabFloorPlanController } from "./lab-floor-plan.controller";
     MinorConsentService,
     ParentFeedbackService,
     LabFloorPlanService,
+    ConflictCalendarService,
+    YearArchiveGuard,
   ],
-  exports: [V2Service, V2ExtService, GrowthPipelineService, GrowthSuiteService, FunnelService, SafetyCheckService, ClassPortraitService, FailureArchiveService, MinorConsentService, ProjectLifecycleService, ParentFeedbackService, LabFloorPlanService],
+  exports: [V2Service, V2ExtService, GrowthPipelineService, GrowthSuiteService, FunnelService, SafetyCheckService, ClassPortraitService, FailureArchiveService, MinorConsentService, ProjectLifecycleService, ParentFeedbackService, LabFloorPlanService, ConflictCalendarService, YearArchiveGuard],
 })
 export class V2Module {}

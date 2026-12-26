@@ -51,6 +51,9 @@ export class PublicService {
           status: "published",
           visibility: "internet_public",
           OR: [{ containsMinors: false }, { containsMinors: true, consentStatus: "verified" }],
+          // 学生成果（author_id 非空）必须走过「申请公开 → 审核通过」才谈得上公开；
+          // 管理员创建的成果（author_id 为空）是首页成果墙的原生数据，不受这一层约束。
+          AND: [{ OR: [{ authorId: null }, { publicRequest: "approved" }] }],
         },
         select: { id: true, title: true, summary: true, coverStorageKey: true, createdAt: true },
         orderBy: { createdAt: "desc" },

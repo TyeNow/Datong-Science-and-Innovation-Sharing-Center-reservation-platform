@@ -5,6 +5,7 @@ import { AppModule } from "./app.module";
 import { corsOrigins } from "./common/config/env";
 import { assertProductionSecrets } from "./common/config/secrets";
 import { Errors } from "./common/errors/app-error";
+import { docsBasicAuthMiddleware, setupOpenApi } from "./common/swagger/swagger-setup";
 
 async function bootstrap() {
   // 生产密钥强校验放在最前面：密钥不合格就不该有任何请求被处理。
@@ -43,6 +44,12 @@ async function bootstrap() {
       },
     }),
   );
+  // OpenAPI 在线文档：生产环境 Basic Auth 保护，路径 /api/v1/docs。
+  // 中间件必须在 setup 之前注册，否则静态资源绕过鉴权。
+  const httpAdapter = app.getHttpAdapter();
+  httpAdapter.use("/api/v1/docs", docsBasicAuthMiddleware());
+  setupOpenApi(app);
+
   const port = Number(process.env.PORT || 3000);
   await app.listen(port);
   // 启动日志不打印密钥，只标记模式，便于排查"是不是忘了配密钥"。

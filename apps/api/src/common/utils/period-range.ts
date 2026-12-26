@@ -15,12 +15,22 @@ export type PeriodLike = {
   sortNo: number;
 };
 
+/**
+ * 取「墙上时钟」的时分秒。
+ *
+ * periods.starts_local / ends_local 在库里是 `@db.Time(0)`，Prisma 读出来是
+ * **以 UTC 锚定的 Date**（1970-01-01T08:00:00.000Z 表示「08:00」）。
+ * 这里必须按 UTC 取时分（toISOString），不能用 dayjs(value).format() ——
+ * 后者按进程本地时区格式化，生产容器 TZ=Asia/Shanghai 下会多出 8 小时，
+ * 再被下面的 dayjs.tz() 当上海本地时间解析一次，两次转换互相抵消成错值，
+ * 最终第 3 节（10:00 上课）被存成 18:00。本地开发 TZ=UTC 时测不出来。
+ */
 function timePart(value: Date | string): string {
   if (typeof value === "string") {
     if (/^\d{2}:\d{2}/.test(value)) return value.slice(0, 8);
     return dayjs(value).format("HH:mm:ss");
   }
-  return dayjs(value).format("HH:mm:ss");
+  return value.toISOString().slice(11, 19);
 }
 
 export function resolveRange(date: string, periodIds: string[], periods: PeriodLike[]): {

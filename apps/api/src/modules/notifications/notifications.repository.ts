@@ -56,6 +56,7 @@ export class NotificationsRepository {
         resourceId,
         event: { in: target },
         resolvedAt: null,
+        deletedAt: null,
       },
       data: { resolvedAt: new Date(), readAt: new Date() },
     });
@@ -66,6 +67,7 @@ export class NotificationsRepository {
     return this.prisma.notification.findMany({
       where: {
         userId,
+        deletedAt: null,
         ...(includeResolved ? {} : { resolvedAt: null }),
         ...(unreadOnly ? { readAt: null } : {}),
       },
@@ -79,6 +81,7 @@ export class NotificationsRepository {
     return this.prisma.notification.count({
       where: {
         userId,
+        deletedAt: null,
         ...(includeResolved ? {} : { resolvedAt: null }),
         ...(unreadOnly ? { readAt: null } : {}),
       },
@@ -87,20 +90,20 @@ export class NotificationsRepository {
 
   unreadCount(userId: string) {
     return this.prisma.notification.count({
-      where: { userId, readAt: null, resolvedAt: null },
+      where: { userId, readAt: null, resolvedAt: null, deletedAt: null },
     });
   }
 
   markRead(userId: string, id: string) {
     return this.prisma.notification.updateMany({
-      where: { id, userId },
+      where: { id, userId, deletedAt: null },
       data: { readAt: new Date() },
     });
   }
 
   markAll(userId: string) {
     return this.prisma.notification.updateMany({
-      where: { userId, readAt: null },
+      where: { userId, readAt: null, deletedAt: null },
       data: { readAt: new Date() },
     });
   }

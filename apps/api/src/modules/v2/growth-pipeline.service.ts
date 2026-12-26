@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { Prisma } from '../../generated/prisma';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { NotificationsRepository } from '../notifications/notifications.repository';
 import { currentSchoolYear } from './v2-rubric-presets';
+import { YearArchiveGuard, assertYearWritable } from './year-archive.guard';
 
 /**
  * 成长数据流水线（V2.0 正式版 · 灵感 1 第 1 段）
@@ -25,6 +26,7 @@ export class GrowthPipelineService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notes: NotificationsRepository,
+    @Optional() private readonly yearGuard?: YearArchiveGuard,
   ) {}
 
   /**
@@ -113,6 +115,9 @@ export class GrowthPipelineService {
     labName?: string | null;
   }): Promise<{ projectId: string; sessionId: string; created: boolean } | null> {
     try {
+      // 学年归档只读：归档学年禁止自动立项/开会话。
+      // 本服务是旁路写入口，守卫异常由上、下游 try/catch 吞掉，绝不阻断预约审核主流程。
+      await assertYearWritable(this.yearGuard, currentSchoolYear());
       return await this.prisma.$transaction(async (tx) => {
         // 1) 幂等：这条预约是否已经开出会话？
         const existing = await tx.v2Session.findFirst({

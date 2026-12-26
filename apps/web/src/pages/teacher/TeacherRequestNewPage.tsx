@@ -25,6 +25,9 @@ export function TeacherRequestNewPage() {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [form] = Form.useForm();
   const [equipmentOptions, setEquipmentOptions] = useState<EquipmentOption[]>([]);
+  // V2.7.13 · 提交 in-flight 锁，防双击产生重复申请
+  const submitting = useRef(false);
+  const [busy, setBusy] = useState(false);
   const watchedLabId = Form.useWatch('lab_id', form);
   const watchedLinks = Form.useWatch('equipment_link_ids', form) as string[] | undefined;
 
@@ -102,6 +105,10 @@ export function TeacherRequestNewPage() {
         form={form}
         layout="vertical"
         onFinish={async (v) => {
+          if (submitting.current) return;
+          submitting.current = true;
+          setBusy(true);
+          const clientToken = newClientToken();
           try {
             await requestsApi.create({
               student_id: v.student_id,
@@ -110,7 +117,7 @@ export function TeacherRequestNewPage() {
               period_ids: v.period_ids,
               title: v.title,
               description: `器材 ${selectedNames.join('、')}\n${v.description ?? ''}`,
-              client_token: newClientToken(),
+              client_token: clientToken,
               equipment_link_ids: v.equipment_link_ids ?? [],
               safety_ack: Boolean(v.safety_ack),
             });
@@ -121,6 +128,10 @@ export function TeacherRequestNewPage() {
             message.success('已提交，等待实验员审批');
           } catch (e) {
             message.error(e instanceof ApiError ? e.message : '提交失败');
+          } finally {
+            // 提交后仍留在本页，成功与失败都要释放锁，否则第二次提交被永久拦住
+            submitting.current = false;
+            setBusy(false);
           }
         }}
       >
@@ -190,7 +201,7 @@ export function TeacherRequestNewPage() {
         <Form.Item name="description" label="实验方案摘要">
           <Input.TextArea rows={4} maxLength={2000} showCount />
         </Form.Item>
-        <Button type="primary" htmlType="submit" className="touch">
+        <Button type="primary" htmlType="submit" className="touch" loading={busy} disabled={busy}>
           提交申请
         </Button>
       </Form>

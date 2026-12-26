@@ -3,6 +3,7 @@ import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { AuthUser } from "../../common/guards/auth.types";
 import { CreateUserDto, ImportUsersDto, RejectRegistrationDto, UpdateUserDto } from "./dto/user.dto";
+import { RejectNicknameDto } from "./dto/nickname-review.dto";
 import { RegistrationBatchDto } from "./dto/user-batch.dto";
 import { UserPermissionBatchDto } from "./dto/user-permission.dto";
 import { UsersService } from "./users.service";
@@ -38,6 +39,26 @@ export class UsersController {
   @Roles("admin", "teacher")
   searchStudents(@Query("q") q?: string) {
     return this.service.searchStudents(q);
+  }
+
+  /** 昵称审核（管理员）：列表 / 通过 / 驳回。 */
+  @Get("nickname-requests")
+  nicknameRequests(@Query() query: Record<string, string | undefined>) {
+    return this.service.listNicknameRequests(query);
+  }
+
+  @Post("nickname-requests/:id/approve")
+  approveNickname(@CurrentUser() user: AuthUser, @Param("id") id: string) {
+    return this.service.approveNickname(user, id);
+  }
+
+  @Post("nickname-requests/:id/reject")
+  rejectNickname(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Body() dto: RejectNicknameDto,
+  ) {
+    return this.service.rejectNickname(user, id, dto);
   }
 
   @Get("registrations")

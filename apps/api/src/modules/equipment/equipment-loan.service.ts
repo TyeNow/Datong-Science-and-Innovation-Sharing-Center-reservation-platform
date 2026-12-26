@@ -57,14 +57,16 @@ export class EquipmentLoanService {
    * 注意损坏与缺失是「已损耗」的部分，累计到台账上后不再重复扣减；
    * 只有未归还的借出量在借出期间占用。
    */
-  async availableQty(linkId: string): Promise<number> {
-    const rows = await this.rows<{ available: number }>(Prisma.sql`
+  async availableQty(linkId: string, tx?: Prisma.TransactionClient): Promise<number> {
+    // V2.7.13 · 借出时传入事务客户端，锁行后在同一事务里读可用量，避免 TOCTOU 超卖。
+    const runner = tx ?? this.prisma;
+    const rows = await runner.$queryRaw<{ available: number }[]>(Prisma.sql`
       SELECT (
         el.quantity
         - el.damaged_count
         - el.missing_count
         - COALESCE((
-            SELECT SUM(l.quantity) FROM v2_equipment_loans l
+            SELECT SUM(l.quantity - COALESCE(l.returned_qty, 0)) FROM v2_equipment_loans l
              WHERE l.equipment_lab_id = el.id AND l.status = 'borrowed'
           ), 0)
       )::int AS available
@@ -137,35 +139,43 @@ export class EquipmentLoanService {
     if (link.status === 'disabled') throw Errors.conflict('该器材已停用');
     if (labId && link.labId !== labId) throw Errors.validation('器材与实验室不匹配');
 
-    const available = await this.availableQty(linkId);
-    if (available < quantity) {
-      throw Errors.conflict(
-        `可用数量不足：当前可用 ${available} 件，本次申请 ${quantity} 件`,
-      );
-    }
-
     const equipment = await this.prisma.v2Equipment.findFirst({
       where: { id: link.equipmentId, deletedAt: null },
       select: { name: true },
     });
     if (!equipment) throw Errors.notFound('器材主数据不存在');
 
-    const created = await this.prisma.v2EquipmentLoan.create({
-      data: {
-        equipmentId: link.equipmentId,
-        equipmentLabId: link.id,
-        labId: link.labId,
-        sessionId,
-        borrowerId,
-        quantity,
-        unit: str(body.unit, 24) || '件',
-        nameSnapshot: equipment.name,
-        status: 'borrowed',
-        note: str(body.note, 1000) || null,
-      },
-      select: { id: true },
+    // V2.7.13 · 借出的「读可用量 → 校验 → 创建」必须在同一事务内，且先锁住台账行。
+    // 此前三步各自独立，并发借出会同时读到相同的 available，双双通过校验后超卖。
+    // FOR UPDATE 把同一器材的借出串行化：后到的请求等前一个提交后才读到最新占用量。
+    const result = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM v2_equipment_lab WHERE id = ${linkId}::uuid FOR UPDATE
+      `;
+      const available = await this.availableQty(linkId, tx);
+      if (available < quantity) {
+        throw Errors.conflict(
+          `可用数量不足：当前可用 ${available} 件，本次申请 ${quantity} 件`,
+        );
+      }
+      const created = await tx.v2EquipmentLoan.create({
+        data: {
+          equipmentId: link.equipmentId,
+          equipmentLabId: link.id,
+          labId: link.labId,
+          sessionId,
+          borrowerId,
+          quantity,
+          unit: str(body.unit, 24) || '件',
+          nameSnapshot: equipment.name,
+          status: 'borrowed',
+          note: str(body.note, 1000) || null,
+        },
+        select: { id: true },
+      });
+      return { id: created.id, remaining: available - quantity };
     });
-    return { ok: true, id: created.id, available: available - quantity };
+    return { ok: true, id: result.id, available: result.remaining };
   }
 
   /**
@@ -185,40 +195,71 @@ export class EquipmentLoanService {
         borrowerId: true,
         quantity: true,
         status: true,
+        returnedQty: true,
       },
     });
     if (!loan) throw Errors.notFound('领用单不存在');
     if (actor.role === 'student' && loan.borrowerId !== actor.id) {
       throw Errors.forbidden('只能归还自己借用的器材');
     }
-    if (loan.status !== 'borrowed') throw Errors.conflict('该领用单已归还');
 
     const raw = str(body.condition, 16) || 'intact';
     if (!(LOAN_CONDITIONS as readonly string[]).includes(raw)) {
       throw Errors.validation('归还状况只能是完好、损坏或缺失');
     }
     const condition = raw as LoanCondition;
-    const returnedQty = Math.max(
-      0,
-      Math.min(loan.quantity, Math.round(num(body.returned_qty, loan.quantity))),
-    );
 
+    // V2.7.13 · 状态守卫与写入必须在同一事务内做 CAS。
+    // 此前 status 读在事务外、update 无守卫，两个并发归还都读到 borrowed，
+    // 各自 update 成功，损耗累计翻倍。现在用 updateMany + where.status='borrowed'
+    // 抢占：count=0 说明已被另一请求处理，直接 409。
+    // V2.8.7 · 本次归还量必须在事务内基于最新 returned_qty 计算：
+    // 上限是「剩余未还量」而非借出总量，否则一笔已部分归还的单可反复超额归还，
+    // 造成 returned_qty > quantity、损耗虚增、库存可用量被多扣。
+    // 部分归还（thisQty < 剩余量）保持 borrowed，未归还部分继续占用可用量；
+    // 全部归还才转 returned / lost。
     await this.prisma.$transaction(async (tx) => {
-      await tx.v2EquipmentLoan.update({
-        where: { id: loanId },
+      // 锁行读取最新归还状态，避免事务外快照在并发部分归还时叠加超额。
+      const locked = await tx.$queryRaw<
+        { quantity: number; returned_qty: number | null; status: string }[]
+      >`
+        SELECT quantity, returned_qty, status FROM v2_equipment_loans
+         WHERE id = ${loanId}::uuid FOR UPDATE
+      `;
+      const cur = locked[0];
+      if (!cur || cur.status !== 'borrowed') throw Errors.conflict('该领用单已归还');
+      const remaining = cur.quantity - (cur.returned_qty ?? 0);
+      if (remaining <= 0) throw Errors.conflict('该领用单已全部归还');
+      // 本次归还量：不超过剩余未还量（钳制），至少 1 件。
+      const thisQty = Math.max(
+        1,
+        Math.min(remaining, Math.round(num(body.returned_qty, remaining))),
+      );
+
+      const claimed = await tx.v2EquipmentLoan.updateMany({
+        where: { id: loanId, status: 'borrowed' },
         data: {
-          status: condition === 'missing' ? 'lost' : 'returned',
-          condition,
-          returnedQty,
+          returnedQty: { increment: thisQty },
           returnedBy: actor.id,
           returnedAt: new Date(),
           note: str(body.note, 1000) || null,
         },
       });
-      // 损耗累计到台账：可用数量 = 数量 − 损坏 − 缺失 − 未归还借出
+      if (claimed.count !== 1) throw Errors.conflict('该领用单已归还');
+
+      const totalReturned = (cur.returned_qty ?? 0) + thisQty;
+      const fullyReturned = totalReturned >= cur.quantity;
+      if (fullyReturned) {
+        await tx.v2EquipmentLoan.update({
+          where: { id: loanId },
+          data: { status: condition === 'missing' ? 'lost' : 'returned', condition },
+        });
+      }
+
+      // 损耗累计到台账：只对本次实际归还的数量计数，避免重复归还翻倍。
       if (loan.equipmentLabId && condition !== 'intact') {
-        const lost = condition === 'missing' ? returnedQty : 0;
-        const damaged = condition === 'damaged' ? returnedQty : 0;
+        const lost = condition === 'missing' ? thisQty : 0;
+        const damaged = condition === 'damaged' ? thisQty : 0;
         await tx.v2EquipmentLab.updateMany({
           where: { id: loan.equipmentLabId, deletedAt: null },
           data: {

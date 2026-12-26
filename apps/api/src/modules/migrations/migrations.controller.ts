@@ -2,6 +2,7 @@ import { Body, Controller, Get, Param, Post } from "@nestjs/common";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { AuthUser } from "../../common/guards/auth.types";
+import { CreateMigrationBatchDto } from "./dto/create-migration-batch.dto";
 import { MigrationsService } from "./migrations.service";
 
 @Controller("migrations/batches")
@@ -15,10 +16,7 @@ export class MigrationsController {
   }
 
   @Post()
-  create(
-    @CurrentUser() user: AuthUser,
-    @Body() body: { kind: "timetable" | "activity" | "occupancy"; rows: never[] },
-  ) {
+  create(@CurrentUser() user: AuthUser, @Body() body: CreateMigrationBatchDto) {
     return this.service.create(user, body);
   }
 
