@@ -1,0 +1,68 @@
+{
+  "name": "大同科创共享中心（独立体验站）",
+  "short_name": "大同科创",
+  "description": "实验室预约、开放实验课、学生实验申请与成果展示。",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "/Datong-Science-and-Innovation-Sharing-Center-reservation-platform/",
+  "scope": "/Datong-Science-and-Innovation-Sharing-Center-reservation-platform/",
+  "id": "/Datong-Science-and-Innovation-Sharing-Center-reservation-platform/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#01507C",
+  "categories": ["education", "productivity"],
+  "icons": [
+    {
+      "src": "/Datong-Science-and-Innovation-Sharing-Center-reservation-platform/brand/pwa-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/Datong-Science-and-Innovation-Sharing-Center-reservation-platform/brand/pwa-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/Datong-Science-and-Innovation-Sharing-Center-reservation-platform/brand/pwa-192-maskable.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/Datong-Science-and-Innovation-Sharing-Center-reservation-platform/brand/pwa-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/Datong-Science-and-Innovation-Sharing-Center-reservation-platform/brand/pwa-round-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "预约实验室",
+      "short_name": "预约",
+      "url": "/Datong-Science-and-Innovation-Sharing-Center-reservation-platform/reservations",
+      "icons": [{ "src": "/Datong-Science-and-Innovation-Sharing-Center-reservation-platform/brand/pwa-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "成长工作台",
+      "short_name": "成长",
+      "url": "/Datong-Science-and-Innovation-Sharing-Center-reservation-platform/admin/v2/hub",
+      "icons": [{ "src": "/Datong-Science-and-Innovation-Sharing-Center-reservation-platform/brand/pwa-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "预约审核",
+      "short_name": "审核",
+      "url": "/Datong-Science-and-Innovation-Sharing-Center-reservation-platform/admin/reservations",
+      "icons": [{ "src": "/Datong-Science-and-Innovation-Sharing-Center-reservation-platform/brand/pwa-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+# 独立体验站，不声明生产域名 sitemap
