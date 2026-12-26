@@ -124,6 +124,7 @@ export class AppModule implements NestModule {
         RateLimitMiddleware,
         CsrfMiddleware,
       )
-      .forRoutes('*');
+      // Nest 11 的命名通配符写法，等价于自动转换后的 /{*path}，不再触发 LegacyRouteConverter 警告。
+      .forRoutes('{*path}');
   }
 }

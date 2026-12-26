@@ -18,6 +18,13 @@ const SECTION_PRESETS = [
   { key: 'next_plan', label: '下阶段计划' },
 ];
 
+function LevelCell(props: { v: string | null }) {
+  const v = props.v;
+  if (!v) return <span className="meta">未评</span>;
+  const color = v.startsWith('L4') ? 'green' : v.startsWith('L3') ? 'blue' : v.startsWith('L2') ? 'gold' : 'default';
+  return <Tag color={color}>{v}</Tag>;
+}
+
 export function ReportPanel() {
   const role = getUser()?.role ?? 'student';
   const isStudent = role === 'student';
@@ -164,9 +171,9 @@ export function ReportPanel() {
               dataSource={radar}
               columns={[
                 { title: '维度', dataIndex: 'label', width: 120 },
-                { title: '教师评价', dataIndex: 'teacher', render: (v: string) => <Tag color="blue">{v}</Tag> },
-                { title: '学生自评', dataIndex: 'self', render: (v: string) => <Tag color="gold">{v}</Tag> },
-                { title: '同伴互评', dataIndex: 'peer', render: (v: string) => <Tag color="green">{v}</Tag> },
+                { title: '教师评价', dataIndex: 'teacher', render: (v: string | null) => <LevelCell v={v} /> },
+                { title: '学生自评', dataIndex: 'self', render: (v: string | null) => <LevelCell v={v} /> },
+                { title: '同伴互评', dataIndex: 'peer', render: (v: string | null) => <LevelCell v={v} /> },
               ]}
             />
           )}

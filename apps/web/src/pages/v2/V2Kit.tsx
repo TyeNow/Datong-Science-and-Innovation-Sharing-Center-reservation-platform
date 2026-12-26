@@ -1,6 +1,15 @@
 import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import type { V2ReportDimension } from '../../types/v2';
+import {
+  RADAR_SERIES,
+  radarCoverage,
+  radarPoint,
+  radarSeriesPoints,
+  radarValue,
+  seriesIsPartial,
+  wrapLabel,
+} from '../../lib/growth-radar';
 
 /**
  * 老 V2 五个独立页面已下线，模块切换统一由成长工作台内的 Segmented 承担。
@@ -68,59 +77,81 @@ export const ROLE_TEXT: Record<string, string> = {
   peer: '同伴互评',
 };
 
-const SERIES = [
-  { key: 'teacher', color: '#01507c', fill: 'rgba(1,80,124,.16)' },
-  { key: 'self', color: '#c9922f', fill: 'rgba(201,146,47,.14)' },
-  { key: 'peer', color: '#3a8f72', fill: 'rgba(58,143,114,.12)' },
-] as const;
 
-function levelNo(v: string | null | undefined) {
-  if (!v) return 0;
-  const n = Number(String(v).replace(/^L/i, ''));
-  return Number.isFinite(n) ? Math.max(0, Math.min(4, n)) : 0;
-}
 
 /**
  * 六维雷达：只画等级，不给总分、不排名。
  * 三个评价主体并列展示，避免把不同来源的分数简单平均成一个数。
+ *
+ * 修正点（V2.9.8）：
+ *  · 未评价（null）不再被当作 0 画成「L0」贴中心的假多边形 —— 某主体全无评价时整条不画，
+ *    只评价了部分维度时按 0 收口，并在图例标「已评 N/6」；
+ *  · 维度标签原按 8 字硬截断（「问题提出与假设…」）丢掉关键信息，改为在网格外按两行换行；
+ *  · 网格增加 L1–L4 刻度与 0–4 轴说明，读者能看出多边形代表几级；
+ *  · 下方图例合并为「颜色 + 已评维度数」，模块截图里不再出现「三个评价主体并列展示」却图例全空的情况。
  */
 export function V2Radar(props: { dimensions: V2ReportDimension[]; height?: number }) {
-  const dims = props.dimensions ?? [];
-  const cx = 165;
-  const cy = 152;
-  const r = 104;
+  const dims = (props.dimensions ?? []).slice(0, 6);
   const n = Math.max(dims.length, 3);
-  const point = (i: number, ratio: number) => {
-    const angle = -Math.PI / 2 + (i * 2 * Math.PI) / n;
-    return [cx + Math.cos(angle) * r * ratio, cy + Math.sin(angle) * r * ratio] as const;
-  };
+  const g = { cx: 165, cy: 146, r: 96, n };
+  const point = (i: number, ratio: number) => radarPoint(i, ratio, g);
   const ring = (ratio: number) =>
     Array.from({ length: n }, (_, i) => point(i, ratio).join(',')).join(' ');
-  const shape = (key: 'teacher' | 'self' | 'peer') =>
-    dims.map((d, i) => point(i, levelNo(d[key]) / 4).join(',')).join(' ');
+  const series = RADAR_SERIES.map((s) => ({
+    ...s,
+    label: ROLE_TEXT[s.key] ?? s.key,
+    values: radarSeriesPoints(dims, s.key),
+    partial: dims.length > 0 && seriesIsPartial(dims, s.key),
+    rated: dims.filter((d) => radarValue(d, s.key) !== null).length,
+  }));
+  const hasAny = series.some((s) => s.values !== null);
+  const coverage = dims.length > 0 ? radarCoverage(dims) : null;
 
   return (
     <div className="v2-radar-wrap">
-      <svg viewBox="0 0 330 306" width="100%" height={props.height ?? 306} role="img" aria-label="六维创新思维成长雷达图">
+      <svg viewBox="0 0 330 300" width="100%" height={props.height ?? 300} role="img" aria-label="六维创新思维成长雷达图：每个维度按 L1–L4 等级显示教师评价、学生自评、同伴互评三条轮廓">
         {[0.25, 0.5, 0.75, 1].map((ratio) => (
           <polygon key={ratio} points={ring(ratio)} fill="none" stroke="#dde7ef" strokeWidth="1" />
         ))}
+        {[0.25, 0.5, 0.75, 1].map((ratio) => {
+          const [tx, ty] = point(0, ratio);
+          return (
+            <text key={`tick-${ratio}`} x={tx + 4} y={ty} fontSize="9" fill="#8ea4b5" dominantBaseline="middle">
+              L{Math.round(ratio * 4)}
+            </text>
+          );
+        })}
         {Array.from({ length: n }, (_, i) => {
           const [x, y] = point(i, 1);
-          return <line key={i} x1={cx} y1={cy} x2={x} y2={y} stroke="#e4ecf3" strokeWidth="1" />;
+          return <line key={i} x1={g.cx} y1={g.cy} x2={x} y2={y} stroke="#e4ecf3" strokeWidth="1" />;
         })}
-        {SERIES.map((s) => (
-          <polygon
-            key={s.key}
-            points={shape(s.key)}
-            fill={s.fill}
-            stroke={s.color}
-            strokeWidth="2"
-            strokeLinejoin="round"
-          />
-        ))}
+        {hasAny
+          ? series.map((s) =>
+              s.values === null ? null : (
+                <g key={s.key}>
+                  <polygon
+                    points={s.values
+                      .map((v, i) => point(i, (v ?? 0) / 4).join(','))
+                      .join(' ')}
+                    fill={s.fill}
+                    stroke={s.color}
+                    strokeWidth="2"
+                    strokeLinejoin="round"
+                  />
+                  {s.values.map((v, i) => {
+                    if (v === null) return null;
+                    const [px, py] = point(i, v / 4);
+                    return <circle key={i} cx={px} cy={py} r="2.6" fill={s.color} />;
+                  })}
+                </g>
+              ),
+            )
+          : null}
+        <circle cx={g.cx} cy={g.cy} r="2.5" fill="#8ea4b5" />
         {dims.map((d, i) => {
-          const [x, y] = point(i, 1.2);
+          const [x, y] = point(i, 1.33);
+          const anchor = x > g.cx + 8 ? 'start' : x < g.cx - 8 ? 'end' : 'middle';
+          const lines = wrapLabel(d.label ?? d.key, 7.5);
           return (
             <text
               key={d.key}
@@ -128,23 +159,37 @@ export function V2Radar(props: { dimensions: V2ReportDimension[]; height?: numbe
               y={y}
               fontSize="11"
               fill="#4a5b6b"
-              textAnchor={x > cx + 8 ? 'start' : x < cx - 8 ? 'end' : 'middle'}
+              textAnchor={anchor}
               dominantBaseline="middle"
             >
-              {d.label.length > 8 ? `${d.label.slice(0, 7)}…` : d.label}
+              {lines.map((ln, k) => (
+                <tspan key={k} x={x} dy={k === 0 ? (lines.length === 2 ? -6 : 0) : 13}>
+                  {ln}
+                </tspan>
+              ))}
             </text>
           );
         })}
-        <circle cx={cx} cy={cy} r="2.5" fill="#8ea4b5" />
       </svg>
       <div className="v2-radar-legend">
-        {SERIES.map((s) => (
-          <span key={s.key}>
+        {series.map((s) => (
+          <span key={s.key} title={`已评 ${s.rated} / ${dims.length} 个维度`}>
             <i style={{ background: s.color }} />
-            {ROLE_TEXT[s.key]}
+            {s.label}
+            {coverage ? `（已评 ${coverage[s.key].rated}/${coverage[s.key].total}）` : ''}
+            {s.partial ? <em className="v2-radar-partial">部分维度未评</em> : null}
           </span>
         ))}
       </div>
+      {!hasAny ? (
+        <p className="v2-radar-empty">
+          {dims.length === 0
+            ? '该生还没有六维量规数据，先完成量规评价后这里会生成雷达轮廓。'
+            : '六个维度的教师评价、学生自评、同伴互评均未录入，暂无可绘制的成长轮廓。'}
+        </p>
+      ) : (
+        <p className="v2-radar-hint">网格由内到外为 L1–L4；折线只连已评等级，未评维度按 0 收口，不表示评了 L1。</p>
+      )}
     </div>
   );
 }

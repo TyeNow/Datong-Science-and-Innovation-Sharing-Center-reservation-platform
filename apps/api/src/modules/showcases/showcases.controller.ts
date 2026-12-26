@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UsePipes } from "@nestjs/common";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
-import { Public } from "../../common/decorators/public.decorator";
+import { Public, OptionalAuth } from "../../common/decorators/public.decorator";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { AuthUser } from "../../common/guards/auth.types";
 import { CreateShowcaseDto, RejectShowcaseDto, UpdateShowcaseDto } from "./dto/showcase.dto";
@@ -20,6 +20,12 @@ import { ShowcasesService } from "./showcases.service";
 export class ShowcasesController {
   constructor(private readonly service: ShowcasesService) {}
 
+  /**
+   * 公开成果列表（首页成果墙）：匿名可读，只出已发布且通过 publicGate 的条目。
+   * V2.9.9：补回 @Public() —— 之前缺这个装饰器，匿名访问被全局守卫拦成 401，
+   * 前端学生页的公开成果墙就掉进 catch 兜底，把「我的成果」的旧数据误显示成公开列表。
+   */
+  @Public()
   @Get()
   list(@Query() query: Record<string, string | undefined>) {
     return this.service.list(query);
@@ -67,6 +73,23 @@ export class ShowcasesController {
   @Roles("admin", "teacher")
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateShowcaseDto) {
     return this.service.create(user, dto);
+  }
+
+  /**
+   * 按登录角色的可见范围读一条成果详情（成果模块权限收口）。
+   *
+   * 三档可见范围，越权一律 404（不泄露条目是否存在）：
+   *  - 管理员 → 全部未删除条目（含草稿 / 待审 / 未公开）；
+   *  - 教师   → 只看 teacher_classes 班级下的学生（其负责学生）的成果；
+   *  - 学生   → 只看 author_id = 自己的成果；
+   *  - 未登录 → 只等同公开详情（已发布 + 公开申请通过或平台成果 + 互联网公开 + 授权合规）。
+   *
+   * 必须声明在 @Get(":id") 之前，否则 "for-me" 会被 :id 吞掉。
+   */
+  @OptionalAuth()
+  @Get(":id/for-me")
+  forMe(@CurrentUser() user: AuthUser | undefined, @Param("id") id: string) {
+    return this.service.detailForActor(user ?? null, id);
   }
 
   /** 博客详情页，匿名可读；未发布 / 非互联网公开的条目一律 404。 */

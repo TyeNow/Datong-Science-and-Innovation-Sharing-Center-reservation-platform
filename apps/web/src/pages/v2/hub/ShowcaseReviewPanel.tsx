@@ -1,5 +1,6 @@
 import { Button, Input, Modal, Select, Space, Table, Tag } from 'antd';
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { showcasesApi } from '../../../services/resources';
 import type { Showcase } from '../../../types/api';
 import {
@@ -10,6 +11,7 @@ import {
   visibilityOptionsFor,
 } from '../../../lib/showcase-public';
 import { ShowcaseCreateModal } from '../../../components/ShowcaseCreateModal';
+import { showcaseScopeHint } from '../../../lib/showcase-scope';
 import { LoadBox, Panel, asText, fmtDay, notifyErr, notifyOk, useLoader } from './HubCommon';
 
 /**
@@ -24,10 +26,13 @@ import { LoadBox, Panel, asText, fmtDay, notifyErr, notifyOk, useLoader } from '
  *  - 驳回 → 必须写原因，原因直接展示给学生。
  */
 export function ShowcaseReviewPanel(props: { role: string }) {
+  const navigate = useNavigate();
   const canReview = props.role === 'admin' || props.role === 'teacher';
   // V2.6.5：成果的「新建」也归到成果页，不再散落在成长工作台各处
   const [creating, setCreating] = useState(false);
-  const [tab, setTab] = useState<'review' | 'students'>('review');
+  // V2.9.9：教师 / 管理员进成果页先看「学生成果」列表（浏览为主），
+  // 待公开审核作为第二个标签；列表里点标题即可进详情（按角色走 for-me 接口）。
+  const [tab, setTab] = useState<'review' | 'students'>('students');
   const [keyword, setKeyword] = useState('');
   const [applied, setApplied] = useState('');
   const [className, setClassName] = useState('');
@@ -109,6 +114,9 @@ export function ShowcaseReviewPanel(props: { role: string }) {
         </Space>
       }
     >
+      <p className="meta" style={{ marginTop: 0 }}>
+        {showcaseScopeHint(props.role)}（只显示你可见范围的学生成果）
+      </p>
       <Space wrap size={8} style={{ marginBottom: 12 }}>
         <Button
           size="small"
@@ -186,7 +194,20 @@ export function ShowcaseReviewPanel(props: { role: string }) {
           scroll={{ x: 900 }}
           dataSource={items}
           columns={[
-            { title: '标题', dataIndex: 'title' },
+            {
+              title: '标题',
+              dataIndex: 'title',
+              render: (_, r) => (
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ padding: 0, height: 'auto' }}
+                  onClick={() => navigate(`/showcase/${r.id}`)}
+                >
+                  {asText(r.title)}
+                </Button>
+              ),
+            },
             {
               title: '作者',
               render: (_, r) => (

@@ -188,6 +188,12 @@ export class ShowcasesService {
     if (!includeUnpublished) {
       where.status = "published";
       Object.assign(where, publicGate());
+      // V2.9.9：公开列表只出「互联网公开」这一档。
+      // 之前这里只卡 status + publicGate，没卡 visibility：
+      // 匿名打开 /showcases 会看到 school_only（校内可见）/ campus_network_readonly
+      // 的条目 —— 校内可见不该等于任何人（含未登录）都能看。
+      // 与 detail() / detailForActor(匿名) 的 visibility === "internet_public" 口径对齐。
+      where.visibility = "internet_public";
     } else {
       const publicRequest = pickEnum(query.public_request, PUBLIC_REQUESTS, "公开申请状态");
       if (publicRequest) where.publicRequest = publicRequest;
@@ -255,6 +261,55 @@ export class ShowcasesService {
     });
     if (!row) throw Errors.notFound("成果不存在");
     return toOwned(row);
+  }
+
+  /**
+   * 按登录角色的可见范围读取一条成果详情。
+   *
+   * 权限三档（越权一律 404，不泄露条目是否存在）：
+   *  - admin    → 任意未删除条目（含草稿 / 待审 / 未公开），可看后台全貌；
+   *  - teacher  → 只看「其负责学生」（teacher_classes 班级下的 users.class_id）的成果；
+   *  - student  → 只看 author_id = 自己的成果；
+   *  - 其余 / 匿名 → 只等同公开详情 detail()，未对外公开的一律 404。
+   *
+   * 为什么单独开一个方法而不是放宽 detail()：detail() 是匿名可读的公开口子，
+   * 对外口径不能因为后台要看草稿而被放宽。这里返回 toStaff / toOwned 形状，
+   * 带作者与公开申请字段，方便详情页展示归属与审核状态。
+   */
+  async detailForActor(actor: AuthUser | null, id: string) {
+    const row = await this.prisma.showcase.findFirst({
+      where: { id, deletedAt: null },
+      include: { author: { select: AUTHOR_SELECT } },
+    });
+    if (!row) throw Errors.notFound("成果不存在");
+
+    if (!actor) {
+      // 未登录：等同公开详情（只在 internet_public 且已审核公开时给看）。
+      if (row.status !== "published") throw Errors.notFound("成果不存在");
+      if (row.authorId && row.publicRequest !== "approved") throw Errors.notFound("成果不存在");
+      if (row.visibility !== "internet_public") throw Errors.notFound("成果不存在");
+      if (row.containsMinors && row.consentStatus !== "verified") {
+        throw Errors.notFound("成果不存在");
+      }
+      return toPublic(row);
+    }
+
+    if (actor.role === "admin") return toStaff(row);
+
+    if (actor.role === "teacher") {
+      const classIds = await this.teacherClassIds(actor.id);
+      const authorClassId = row.author?.classId ?? null;
+      const isOwnStudent = Boolean(row.authorId) && Boolean(authorClassId) && classIds.includes(authorClassId as string);
+      if (!isOwnStudent) throw Errors.notFound("成果不存在");
+      return toStaff(row);
+    }
+
+    if (actor.role === "student") {
+      if (row.authorId !== actor.id) throw Errors.notFound("成果不存在");
+      return toOwned(row);
+    }
+
+    throw Errors.notFound("成果不存在");
   }
 
   /**

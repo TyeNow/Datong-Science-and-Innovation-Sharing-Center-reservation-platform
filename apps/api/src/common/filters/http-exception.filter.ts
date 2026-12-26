@@ -66,6 +66,38 @@ export class HttpExceptionFilter implements ExceptionFilter {
       });
       return;
     }
+    // Express body-parser（http-errors）抛出的 PayloadTooLargeError 等并不是
+    // Nest 的 HttpException 实例，但自带数字 status / statusCode 与 type。
+    // 不识别它们会让「请求体超限」掉进兜底变成 500 并打印 unhandled 错误堆栈。
+    const rawStatus =
+      (exception as { status?: unknown; statusCode?: unknown } | null)?.status ??
+      (exception as { statusCode?: unknown } | null)?.statusCode;
+    const httpErrStatus = typeof rawStatus === "number" ? rawStatus : null;
+    const errType = String((exception as { type?: unknown } | null)?.type ?? "");
+    if (!(exception instanceof HttpException) && httpErrStatus !== null && httpErrStatus >= 400 && httpErrStatus < 500) {
+      const isTooLarge = httpErrStatus === 413 || errType === "entity.too.large";
+      const text = isTooLarge
+        ? "请求体过大，请压缩附件或分片提交"
+        : errType === "entity.parse.failed"
+          ? "请求体不是合法的 JSON"
+          : httpErrStatus === 400
+            ? "请求参数或请求体格式不正确"
+            : "请求无法处理";
+      const code =
+        httpErrStatus === 400
+          ? 40001
+          : httpErrStatus === 401
+            ? 40101
+            : httpErrStatus === 403
+              ? 40301
+              : httpErrStatus === 404
+                ? 40401
+                : httpErrStatus === 413
+                  ? 41301
+                  : httpErrStatus * 100;
+      res.status(httpErrStatus).json({ code, data: {}, message: text });
+      return;
+    }
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
       const body = exception.getResponse();

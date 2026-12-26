@@ -2,11 +2,14 @@
 /**
  * 独立体验站构建器（GitHub Pages 静态演示版）
  *
- * 输入：apps/web/dist（V2.9.7 真实前端构建产物）
+ * 输入：apps/web/dist（与线上同一份前端源码的构建产物）
  * 输出：.demo-site/（可直接推送到 gh-pages 分支）
  *
- * 与生产环境完全隔离：不引用 dt.ty2c.com，不请求真实后端，
- * 所有 /api/v1/* 由 demo-api.js 在浏览器内以演示数据应答。
+ * 与生产环境完全隔离：不请求 dt.ty2c.com，所有 /api/v1/* 由 demo-api.js 在浏览器内以演示数据应答。
+ * 规则：
+ *  - 提供 3 个明确的演示账号与密码（管理员 / 教师 / 学生），登录页直接展示并支持一键登录；
+ *  - 不预置任何原有成果（showcases 初始为空数组），访客在页面内新建的成果仅在内存临时存在；
+ *  - 禁用 Service Worker 离线缓存，保证 GitHub Pages 每次更新立即生效。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,15 +21,21 @@ const OUT = path.join(ROOT, '.demo-site');
 const REPO = 'Datong-Science-and-Innovation-Sharing-Center-reservation-platform';
 const PREFIX = `/${REPO}`;
 
+let VERSION = 'V2.9.10';
+try {
+  const m = fs.readFileSync(path.join(ROOT, 'VERSION.txt'), 'utf8').match(/V\d+\.\d+\.\d+/);
+  if (m) VERSION = m[0];
+} catch {}
+
 if (!fs.existsSync(path.join(DIST, 'index.html'))) {
-  throw new Error('缺少 apps/web/dist/index.html，请先构建前端');
+  throw new Error('缺少 apps/web/dist/index.html，请先构建前端（cd apps/web && npm run build）');
 }
 
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 
 // 1. 复制静态资源（跳过 sitemap.xml：体验站不应声明生产域名）
-for (const name of ['assets', 'brand', 'fonts', 'gallery']) {
+for (const name of ['assets', 'brand', 'fonts', 'gallery', 'activity']) {
   const src = path.join(DIST, name);
   if (fs.existsSync(src)) fs.cpSync(src, path.join(OUT, name), { recursive: true });
 }
@@ -42,33 +51,34 @@ for (const name of ['manifest.webmanifest', 'offline.html', 'robots.txt']) {
     fs.writeFileSync(path.join(OUT, name), content);
   }
 }
+fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
 
 // 2. 把构建产物里写死的根绝对路径改到 GitHub Pages 子路径下
-for (const dir of ['assets']) {
-  const walk = (d) => {
-    for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
-      const p = path.join(d, ent.name);
-      if (ent.isDirectory()) walk(p);
-      else if (/\.(js|css)$/.test(ent.name)) {
-        let s = fs.readFileSync(p, 'utf8');
-        s = s.replaceAll('"/brand/', `"${PREFIX}/brand/`)
-          .replaceAll('url(/brand/', `url(${PREFIX}/brand/`)
-          .replaceAll('url(/fonts/', `url(${PREFIX}/fonts/`)
-          .replaceAll('"/gallery/', `"${PREFIX}/gallery/`)
-          .replaceAll("'/gallery/", `'${PREFIX}/gallery/`)
-          .replaceAll('register("/sw.js",{scope:"/"})', 'register("sw.js",{scope:"./"})');
-        fs.writeFileSync(p, s);
-      }
+const walkAssets = (d) => {
+  for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+    const p = path.join(d, ent.name);
+    if (ent.isDirectory()) walkAssets(p);
+    else if (/\.(js|css)$/.test(ent.name)) {
+      let s = fs.readFileSync(p, 'utf8');
+      s = s.replaceAll('"/brand/', `"${PREFIX}/brand/`)
+        .replaceAll('url(/brand/', `url(${PREFIX}/brand/`)
+        .replaceAll('url(/fonts/', `url(${PREFIX}/fonts/`)
+        .replaceAll('"/fonts/', `"${PREFIX}/fonts/`)
+        .replaceAll('"/gallery/', `"${PREFIX}/gallery/`)
+        .replaceAll("'/gallery/", `'${PREFIX}/gallery/`)
+        .replaceAll('register("/sw.js",{scope:"/"})', 'register("sw.js",{scope:"./"})');
+      fs.writeFileSync(p, s);
     }
-  };
-  walk(path.join(OUT, dir));
-}
+  }
+};
+walkAssets(path.join(OUT, 'assets'));
 
-// 3. demo-api.js：内置演示数据与 fetch 拦截
+// 3. demo-api.js：内置演示数据、3 个明确账号校验与 fetch 拦截
 const DEMO_API = String.raw`(function () {
   'use strict';
   var REPO = ${JSON.stringify(REPO)};
   var PREFIX = '/' + REPO;
+  var VERSION = ${JSON.stringify(VERSION)};
 
   // GitHub Pages 项目站 404.html 回跳：把 /<repo>/?/student/xxx 还原成真实路由
   try {
@@ -105,19 +115,14 @@ const DEMO_API = String.raw`(function () {
     return Object.assign({}, l, { campus: '茶店子校区', display_name: l.name + '（' + l.advisor_name + '）' });
   });
 
-  var showcases = [
-    { id: 'sc-1', title: '艺术科技节 · 创意作品展', summary: '学生创意作品集中亮相，机器人、机甲、生态造景与互动装置同场展示。', cover_storage_key: art[0], published_at: '2026-05-20' },
-    { id: 'sc-2', title: '科创课程 · 课堂实录', summary: '从结构设计、电路调试到上机实践，记录同学们在科创课程里的动手过程。', cover_storage_key: maker[0], published_at: '2026-04-18' },
-    { id: 'sc-3', title: '科技节 · 表彰与颁奖', summary: '同创 AI 工作坊聘书颁发，以及科技节一等奖、特等奖获奖学生表彰。', cover_storage_key: awards[0], published_at: '2026-05-22' },
-    { id: 'sc-4', title: '机器人社团 · 机甲调试日记', summary: '从机械结构到控制算法，一组高中生用六周完成首台自主循迹机甲。', cover_storage_key: maker[5], published_at: '2026-03-29' },
-    { id: 'sc-5', title: '生态造景 · 校园生物多样性观察', summary: '生物组同学结合显微观察与生态缸设计，记录校园季节变迁。', cover_storage_key: art[9], published_at: '2026-04-06' },
-    { id: 'sc-6', title: '开源硬件 · 智能照明原型', summary: '基于传感器与低功耗控制，为走廊照明设计可验证的节能方案。', cover_storage_key: maker[10], published_at: '2026-05-08' }
-  ];
+  // 原有成果已全部清空：不再预置艺术科技节、科创课程、科技节颁奖等旧成果。
+  // 访客在体验过程中自行创建的成果仅 push 到此内存数组，刷新页面后恢复为空。
+  var showcases = [];
 
   var courses = [
-    { id: 'course-1', title: '开源硬件入门：从电路到原型', summary: '认识常见传感器与单片机，完成一件可交互的小作品。', starts_at: '2026-12-30T14:00:00+08:00', ends_at: '2026-12-30T16:00:00+08:00', signup_deadline: '2026-12-29T18:00:00+08:00', room: '402', lab_name: '创客工坊 · 3D 打印区', remaining: 12, capacity: 36 },
-    { id: 'course-2', title: 'AI 视觉工作坊：让机器看懂世界', summary: '使用公开数据集训练图像分类模型，并在机器人教室实测。', starts_at: '2027-01-06T14:00:00+08:00', ends_at: '2027-01-06T16:30:00+08:00', signup_deadline: '2027-01-05T18:00:00+08:00', room: '401', lab_name: '人工智能与机器人教室', remaining: 8, capacity: 40 },
-    { id: 'course-3', title: '化学实验安全与规范操作', summary: '实验前必修课：防护用品、试剂取用与应急处置演练。', starts_at: '2027-01-13T15:00:00+08:00', ends_at: '2027-01-13T16:30:00+08:00', signup_deadline: '2027-01-12T18:00:00+08:00', room: '101', lab_name: '化学探究实验室 A', remaining: 20, capacity: 48 }
+    { id: 'course-1', title: '开源硬件入门：从电路到原型', description: '认识常见传感器与单片机，完成一件可交互的小作品。', summary: '认识常见传感器与单片机，完成一件可交互的小作品。', lab_id: 'lab-402', course_date: '2026-12-30', period_ids: ['p5', 'p6'], period_names: ['第 5 节', '第 6 节'], starts_at: '2026-12-30T14:00:00+08:00', ends_at: '2026-12-30T16:00:00+08:00', signup_open_at: '2026-12-24T08:00:00+08:00', signup_close_at: '2026-12-29T18:00:00+08:00', signup_deadline: '2026-12-29T18:00:00+08:00', room: '402', lab_name: '创客工坊 · 3D 打印区', enrolled_count: 24, remaining: 12, capacity: 36, status: 'published' },
+    { id: 'course-2', title: 'AI 视觉工作坊：让机器看懂世界', description: '使用公开数据集训练图像分类模型，并在机器人教室实测。', summary: '使用公开数据集训练图像分类模型，并在机器人教室实测。', lab_id: 'lab-401', course_date: '2027-01-06', period_ids: ['p3', 'p4'], period_names: ['第 3 节', '第 4 节'], starts_at: '2027-01-06T14:00:00+08:00', ends_at: '2027-01-06T16:30:00+08:00', signup_open_at: '2026-12-28T08:00:00+08:00', signup_close_at: '2027-01-05T18:00:00+08:00', signup_deadline: '2027-01-05T18:00:00+08:00', room: '401', lab_name: '人工智能与机器人教室', enrolled_count: 32, remaining: 8, capacity: 40, status: 'published' },
+    { id: 'course-3', title: '化学实验安全与规范操作', description: '实验前必修课：防护用品、试剂取用与应急处置演练。', summary: '实验前必修课：防护用品、试剂取用与应急处置演练。', lab_id: 'lab-101', course_date: '2027-01-13', period_ids: ['p5'], period_names: ['第 5 节'], starts_at: '2027-01-13T15:00:00+08:00', ends_at: '2027-01-13T16:30:00+08:00', signup_open_at: '2027-01-06T08:00:00+08:00', signup_close_at: '2027-01-12T18:00:00+08:00', signup_deadline: '2027-01-12T18:00:00+08:00', room: '101', lab_name: '化学探究实验室 A', enrolled_count: 28, remaining: 20, capacity: 48, status: 'published' }
   ];
 
   var overview = {
@@ -133,10 +138,28 @@ const DEMO_API = String.raw`(function () {
     activity_total: 1286
   };
 
-  var DEMO_USER = { id: 'demo-admin', principal: 'DEMO-001', name: '体验访客', role: 'admin', must_change_password: false, status: 'active' };
-  var TOKEN = 'demo-only-token-not-for-production';
+  var DEMO_PASSWORD = 'Demo@2026';
+  var DEMO_ACCOUNTS = [
+    { key: 'admin', label: '管理员 / 实验员', principal: 'demo_admin', password: DEMO_PASSWORD, token: 'demo-only-token-admin', user: { id: 'd0000001-0000-4000-8000-000000000101', principal: 'demo_admin', name: '体验管理员·陈可', role: 'admin', must_change_password: false, status: 'active', approval_status: 'approved', class_name: null } },
+    { key: 'teacher', label: '指导教师', principal: 'demo_teacher', password: DEMO_PASSWORD, token: 'demo-only-token-teacher', user: { id: 'd0000001-0000-4000-8000-000000000102', principal: 'demo_teacher', name: '体验教师·周岚', role: 'teacher', must_change_password: false, status: 'active', approval_status: 'approved', class_name: '高二体验班' } },
+    { key: 'student', label: '学生', principal: 'demo_student', password: DEMO_PASSWORD, token: 'demo-only-token-student', user: { id: 'd0000001-0000-4000-8000-000000000103', principal: 'demo_student', name: '体验学生·林知远', role: 'student', must_change_password: false, status: 'active', approval_status: 'approved', class_name: '高二体验班' } }
+  ];
+  window.__DEMO_ACCOUNTS__ = DEMO_ACCOUNTS.map(function (a) {
+    return { role: a.user.role, label: a.label, principal: a.principal, password: a.password, name: a.user.name };
+  });
 
-  // V2.9.7 演示节次：与教师新建预约页的节次按钮一一对应
+  function currentAccountFromInit(init) {
+    var token = '';
+    try {
+      var h = init && init.headers;
+      if (h && typeof h.get === 'function') token = (h.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+    } catch (e) {}
+    if (!token) {
+      try { token = localStorage.getItem('kc.demo.token') || ''; } catch (e2) {}
+    }
+    return DEMO_ACCOUNTS.find(function (a) { return a.token === token; }) || null;
+  }
+
   var PERIODS = [
     { id: 'p1', name: '第 1 节', sort_no: 1, starts_local: '08:00', ends_local: '08:45' },
     { id: 'p2', name: '第 2 节', sort_no: 2, starts_local: '08:55', ends_local: '09:40' },
@@ -147,12 +170,12 @@ const DEMO_API = String.raw`(function () {
     { id: 'p7', name: '第 7 节', sort_no: 7, starts_local: '16:00', ends_local: '16:45' },
     { id: 'p8', name: '第 8 节', sort_no: 8, starts_local: '16:55', ends_local: '17:40' }
   ];
-  // 仅占用少量时段，保证「荐」角标与候补入口都能在体验站看到
   var DEMO_RESERVATIONS = [
-    { id: 'demo-res-1', lab_id: 'lab-101', user_id: 'demo-teacher', user_name: '李老师', date: '2026-12-30', period_ids: ['p1', 'p2'], status: 'approved', source: 'teacher', starts_at: '2026-12-30T08:00:00+08:00', ends_at: '2026-12-30T09:40:00+08:00' },
-    { id: 'demo-res-2', lab_id: 'lab-401', user_id: 'demo-teacher', user_name: '刘老师', date: '2026-12-30', period_ids: ['p3'], status: 'approved', source: 'teacher', starts_at: '2026-12-30T10:00:00+08:00', ends_at: '2026-12-30T10:45:00+08:00' }
+    { id: 'demo-res-1', lab_id: 'lab-101', user_id: 'd0000001-0000-4000-8000-000000000102', user_name: '体验教师·周岚', date: '2026-12-30', period_ids: ['p1', 'p2'], status: 'approved', source: 'teacher', starts_at: '2026-12-30T08:00:00+08:00', ends_at: '2026-12-30T09:40:00+08:00' },
+    { id: 'demo-res-2', lab_id: 'lab-401', user_id: 'd0000001-0000-4000-8000-000000000102', user_name: '体验教师·周岚', date: '2026-12-30', period_ids: ['p3'], status: 'approved', source: 'teacher', starts_at: '2026-12-30T10:00:00+08:00', ends_at: '2026-12-30T10:45:00+08:00' }
   ];
   var DEMO_WAITLIST = [];
+  var demoClasses = [{ id: 'd0000001-0000-4000-8000-000000000001', name: '高二体验班', grade: '高二', school_year: '2026-2027', student_count: 1 }];
 
   function page(items, url) {
     var p = 1, limit = 20;
@@ -169,40 +192,80 @@ const DEMO_API = String.raw`(function () {
     var clean = path.split('?')[0].replace(/\/+$/, '') || '/';
     var body = null;
     try { body = init && init.body ? JSON.parse(init.body) : null; } catch (e) {}
+    var acc = currentAccountFromInit(init);
+    var curUser = acc ? Object.assign({}, acc.user) : Object.assign({}, DEMO_ACCOUNTS[0].user);
 
-    if (method === 'GET' && clean === '/auth/csrf') return { data: { csrf_token: 'demo-csrf-token' } };
+    if (method === 'GET' && clean === '/auth/csrf') {
+      try { document.cookie = 'csrftoken=demo-csrf-token; path=/; SameSite=Lax'; } catch (e) {}
+      return { data: { csrf_token: 'demo-csrf-token' } };
+    }
     if (method === 'POST' && clean === '/auth/login') {
-      document.cookie = 'csrftoken=demo-csrf-token; path=/; SameSite=Lax';
-      var role = (body && body.role) || 'admin';
-      var u = Object.assign({}, DEMO_USER, { role: role === 'student' ? 'student' : role === 'teacher' ? 'teacher' : 'admin' });
-      return { data: { access_token: TOKEN, token: TOKEN, user: u, must_change_password: false } };
+      var principal = body && typeof body.principal === 'string' ? body.principal.trim() : '';
+      var password = body && typeof body.password === 'string' ? body.password : '';
+      var hit = DEMO_ACCOUNTS.find(function (a) { return a.principal === principal && a.password === password; });
+      if (!hit) {
+        return { __status: 401, code: 40101, message: '账号或密码不正确，请使用页面展示的演示账号与密码（或直接点击一键登录）' };
+      }
+      try { document.cookie = 'csrftoken=demo-csrf-token; path=/; SameSite=Lax'; } catch (e) {}
+      try { localStorage.setItem('kc.demo.token', hit.token); } catch (e) {}
+      return { data: { access_token: hit.token, token: hit.token, user: hit.user, must_change_password: false, token_type: 'bearer' } };
     }
-    if (method === 'GET' && clean === '/auth/me') return { data: DEMO_USER };
+    if (method === 'POST' && clean === '/auth/logout') {
+      try { localStorage.removeItem('kc.demo.token'); } catch (e) {}
+      return { data: { ok: true } };
+    }
+    if (method === 'GET' && clean === '/auth/me') return { data: curUser };
     if (method === 'GET' && clean === '/auth/registration/status') {
-      return { data: { status: 'approved', message: '已通过', name: (body && body.name) || '体验访客', role: 'student', class_name: '高二（1）班', submitted_at: '2026-11-01', reviewed_at: '2026-11-02' } };
+      return { data: { status: 'approved', message: '已通过', name: '体验访客', role: 'student', class_name: '高二体验班', submitted_at: '2026-11-01', reviewed_at: '2026-11-02' } };
     }
+
     if (method === 'GET' && clean === '/public/overview') return { data: overview };
+    if (method === 'GET' && clean === '/public/labs') return { data: labs };
+    if (method === 'GET' && clean.indexOf('/public/labs/') === 0) return { data: labs.find(function (l) { return l.id === clean.split('/')[3]; }) || labs[0] };
+
     if (method === 'GET' && clean === '/labs/hazard-presets') return { data: [] };
     if (method === 'GET' && clean === '/labs') return { data: page(labs, rawUrl) };
     if (method === 'GET' && clean.indexOf('/labs/') === 0) return { data: labs.find(function (l) { return l.id === clean.split('/')[2]; }) || labs[0] };
     if (method === 'GET' && clean === '/courses') return { data: page(courses, rawUrl) };
     if (method === 'GET' && clean.indexOf('/courses/') === 0) return { data: courses.find(function (c) { return c.id === clean.split('/')[2]; }) || courses[0] };
-    if (method === 'GET' && clean.indexOf('/showcases/') === 0) {
-      var sc = showcases.find(function (s) { return s.id === clean.split('/')[2]; }) || showcases[0];
-      var gallery = { '艺术科技节 · 创意作品展': art, '科创课程 · 课堂实录': maker, '科技节 · 表彰与颁奖': awards }[sc.title] || [sc.cover_storage_key];
-      return { data: Object.assign({}, sc, { images: gallery }) };
+
+    // 成果：原有成果为空；显式列表路由先于 :id 匹配
+    if (method === 'GET' && (clean === '/showcases/students' || clean === '/student-showcases')) {
+      return { data: page(showcases, rawUrl) };
     }
     if (method === 'GET' && clean === '/showcases') return { data: page(showcases, rawUrl) };
-    // V2.9.7 智能时段推荐：冷门节次优先，标记「荐」角标
+    if (method === 'GET' && clean.indexOf('/showcases/') === 0) {
+      var sc = showcases.find(function (s) { return s.id === clean.split('/')[2]; });
+      if (!sc) return { __status: 404, code: 40401, message: '成果不存在（体验站已清空原有成果）' };
+      return { data: Object.assign({}, sc, { images: sc.images || [] }) };
+    }
+    if (method === 'GET' && clean.indexOf('/student-showcases/') === 0) {
+      var ssc = showcases.find(function (s) { return s.id === clean.split('/')[2]; });
+      if (!ssc) return { __status: 404, code: 40401, message: '成果不存在' };
+      return { data: ssc };
+    }
+    if (method === 'POST' && (clean === '/showcases' || clean === '/student-showcases')) {
+      var newSc = Object.assign({
+        id: 'demo-sc-' + Date.now(),
+        status: 'pending_review',
+        visibility: 'school_only',
+        public_request: 'none',
+        consent_status: 'verified',
+        author_id: curUser.id,
+        created_at: new Date().toISOString()
+      }, body || {});
+      showcases.push(newSc);
+      return { data: newSc };
+    }
+
+    // 智能时段推荐：冷门节次优先，标记「荐」角标
     if (method === 'GET' && clean === '/v2-ext/suite/recommend-slots') {
       var slots = PERIODS.map(function (p, i) {
         return Object.assign({}, p, { period_id: p.id, bookings: i < 3 ? 0 : 1, recommended: i < 3, reason: i < 3 ? '近期预约较少，更容易申请成功' : '' });
       });
-      return { data: { lab_id: (body && body.lab_id) || 'lab-101', days: 30, slots: slots } };
+      return { data: { lab_id: 'lab-101', days: 30, slots: slots } };
     }
-    // V2.9.7 全局搜索（业务数据演示；功能入口由前端本地索引提供）
     if (method === 'GET' && clean === '/v2-ext/search') return { data: { items: [], total: 0 } };
-    // V2.9.7 候补排队：状态仅 waiting/promoted/cancelled，无签到字段
     if (method === 'GET' && clean === '/reservations/waitlist') return { data: page(DEMO_WAITLIST, rawUrl) };
     if (method === 'POST' && clean === '/reservations/waitlist') {
       var wl = Object.assign({ id: 'demo-wl-' + Date.now(), status: 'waiting', created_at: new Date().toISOString() }, body || {});
@@ -214,31 +277,73 @@ const DEMO_API = String.raw`(function () {
       DEMO_WAITLIST = DEMO_WAITLIST.filter(function (x) { return x.id !== wid; });
       return { data: { id: wid, status: 'cancelled' } };
     }
-    // 节次列表：教师新建预约页期待直接数组
     if (method === 'GET' && clean === '/periods') return { data: PERIODS };
-    // 预约列表：用于时段占用与「荐」角标免遮挡判断
     if (method === 'GET' && clean === '/reservations') return { data: page(DEMO_RESERVATIONS, rawUrl) };
-
-    if (method === 'GET' && (clean === '/holidays' || clean === '/equipment' || clean === '/equipment/options' || clean === '/rosters' || clean === '/journal' || clean === '/growth' || clean === '/projects' || clean === '/feedback' || clean === '/notifications/unread-count')) {
-      if (clean === '/notifications/unread-count') return { data: { unread: 0 } };
+    if (method === 'GET' && clean === '/users/students/search') {
+      var su = DEMO_ACCOUNTS[2].user;
+      return { data: [{ id: su.id, principal: su.principal, name: su.name, class_name: su.class_name }] };
+    }
+    if (method === 'GET' && clean === '/users') return { data: page(DEMO_ACCOUNTS.map(function (a) { return a.user; }), rawUrl) };
+    if (method === 'GET' && clean === '/classes') return { data: page(demoClasses, rawUrl) };
+    if (method === 'GET' && clean === '/feedback/stats') return { data: { unreplied: 0 } };
+    if (method === 'GET' && clean === '/recycle-bin') {
+      return { data: { items: [], modules: [{ key: 'experiment_request', label: '实验申请' }, { key: 'reservation', label: '实验室预约' }], retention_days: 30, student_scope: curUser.role === 'student', teacher_scope: curUser.role === 'teacher', actor_scope: curUser.role === 'admin' ? 'all' : 'self' } };
+    }
+    if (method === 'GET' && clean === '/v2-ext/class-portrait/classes') {
+      return { data: { school_year: '2026-2027', items: [{ class_name: '高二体验班', students: 1, projects: 1, records: 4, equipment_kinds: 3 }] } };
+    }
+    if (method === 'GET' && clean === '/v2-ext/class-portrait/position') {
+      return { data: { class_name: '高二体验班', records: 4, percentile: 50, note: '班级体验数据（分位仅作相对参考，非排名）' } };
+    }
+    if (method === 'GET' && clean === '/v2-ext/class-portrait') {
+      var cpStudent = { student_id: 'd0000001-0000-4000-8000-000000000103', name: '体验学生·林知远', sessions: 3, records: 4, max_iteration: 4, failures: 3, projects: 1, equipment_kinds: 3, reports: 2 };
+      return { data: {
+        school_year: '2026-2027', class_name: '高二体验班', scope: curUser.role === 'student' ? 'class_aggregate' : 'full',
+        aggregate: { students: 1, sessions: 3, records: 4, avg_records: 4, avg_iteration: 4, equipment_kinds: 3, failure_reflect_rate: 1, projects: 1, reports: 2, active_students: 1 },
+        buckets: [{ label: '1–2 次', count: 0 }, { label: '3–5 次', count: 1 }, { label: '5 次以上', count: 0 }],
+        dimensions: [
+          { key: 'D1', avg_level: 3.2, samples: 1, score: 80 }, { key: 'D2', avg_level: 3.5, samples: 1, score: 86 },
+          { key: 'D3', avg_level: 3.0, samples: 1, score: 75 }, { key: 'D4', avg_level: 3.6, samples: 1, score: 90 },
+          { key: 'D5', avg_level: 3.1, samples: 1, score: 78 }, { key: 'D6', avg_level: 3.8, samples: 1, score: 94 }
+        ],
+        class_curve: [{ month: '2026-11', total: 1 }, { month: '2026-12', total: 4 }],
+        students: curUser.role === 'student' ? [] : [cpStudent],
+        curve: [],
+        groups: [{
+          project_id: 'demo-p-1', title: '探究 pH 对过氧化氢酶活性的影响（体验示例）', status: 'active',
+          members: 1, stages: 4, stages_done: 2, records: 4, max_iteration: 4, equipment_kinds: 3,
+          radar: { members: 60, stage_progress: 50, records: 80, iteration: 70, equipment: 45 }
+        }]
+      } };
+    }
+    if (method === 'GET' && clean === '/notifications/unread-count') return { data: { count: 0, unread: 0 } };
+    if (method === 'GET' && (clean === '/notifications' || clean === '/guide-contents' || clean === '/holidays' || clean === '/equipment' || clean === '/equipment/options' || clean === '/rosters' || clean === '/journal' || clean === '/growth' || clean === '/projects' || clean === '/feedback' || clean === '/showcase-deletion-requests')) {
       return { data: page([], rawUrl) };
     }
-    if (method === 'GET') return { data: Array.isArray([]) ? [] : {} };
+    if (method === 'GET') return { data: {} };
     return { data: { id: 'demo-' + Date.now(), status: 'approved', ok: true } };
   }
 
+  function methodLabel(init, input) {
+    return (((init && init.method) || (input && input.method) || 'GET') + '').toUpperCase();
+  }
   var originalFetch = window.fetch.bind(window);
+  window.__DEMO_CALLS__ = [];
   window.fetch = function (input, init) {
     var url = typeof input === 'string' ? input : (input && input.url) || '';
     var m = url.match(/\/api\/v1(\/[^?#]*)/);
     if (m) {
+      window.__DEMO_CALLS__.push(methodLabel(init, input) + ' ' + m[1]);
       var method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
       var result;
       try { result = handle(m[1], method, init, url); }
       catch (e) { result = { data: {} }; }
-      return Promise.resolve(new Response(JSON.stringify({ code: 0, data: result.data, message: 'ok' }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json; charset=utf-8' }
+      var status = result.__status || 200;
+      var code = result.code != null ? result.code : (status === 200 ? 0 : 50000);
+      var payload = { code: code, data: result.data !== undefined ? result.data : {}, message: result.message || (status === 200 ? 'ok' : '请求失败') };
+      return Promise.resolve(new Response(JSON.stringify(payload), {
+        status: status,
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
       }));
     }
     // 兜底：把页面内偶发的根绝对路径资源请求改到体验站前缀
@@ -247,13 +352,13 @@ const DEMO_API = String.raw`(function () {
     }
     return originalFetch.apply(window, arguments);
   };
-  window.__DEMO_SITE__ = { repo: REPO, version: 'V2.9.7', mode: 'static-demo' };
+  window.__DEMO_SITE__ = { repo: REPO, version: VERSION, mode: 'static-demo' };
 })();
 `;
 
 fs.writeFileSync(path.join(OUT, 'demo-api.js'), DEMO_API);
 
-// 4. 与生产 PWA 解耦的空 Service Worker
+// 4. 与生产 PWA 解耦的空 Service Worker（前端在 __DEMO_SITE__ 下也不会注册 SW）
 fs.writeFileSync(
   path.join(OUT, 'sw.js'),
   '/* 独立体验站：禁用离线缓存，避免影响 GitHub Pages 更新 */\nself.addEventListener("install", function () { self.skipWaiting(); });\nself.addEventListener("activate", function () { self.clients.claim(); });\n',
@@ -261,14 +366,22 @@ fs.writeFileSync(
 
 // 5. 处理 index.html
 let index = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
+const scriptAndStyle = [
+  `    <script src="demo-api.js"></script>`,
+  `    <style>.demo-badge{position:fixed;left:14px;bottom:14px;z-index:9999;display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:rgba(11,15,20,.85);border:1px solid rgba(143,179,201,.35);color:#e6e9ee;font:500 12px/1.4 system-ui,sans-serif;letter-spacing:.03em;backdrop-filter:blur(8px)}.demo-badge b{color:#8fb3c9;font-weight:600}.demo-badge button{margin-left:4px;padding:3px 10px;border-radius:999px;border:1px solid rgba(143,179,201,.5);background:transparent;color:#cfe2f2;font-size:12px;cursor:pointer}.demo-badge button:hover{background:rgba(143,179,201,.2)}</style>`,
+].join('\n');
+
 index = index
   .replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <base href="${PREFIX}/" />`)
   .replace('href="/manifest.webmanifest"', 'href="manifest.webmanifest"')
   .replace(/href="\/brand\//g, 'href="brand/')
   .replace(/src="\/assets\//g, 'src="assets/')
   .replace(/href="\/assets\//g, 'href="assets/')
-  .replace('  </head>', `    <script src="demo-api.js"></script>\n    <style>html,body{background:#0b0f14}.demo-badge{position:fixed;left:14px;bottom:14px;z-index:9999;padding:7px 12px;border-radius:999px;background:rgba(11,15,20,.82);border:1px solid rgba(143,179,201,.35);color:#e6e9ee;font:500 11px/1.4 system-ui,sans-serif;letter-spacing:.04em;backdrop-filter:blur(8px);pointer-events:none}.demo-badge b{color:#8fb3c9;font-weight:600}</style>\n  </head>`)
-  .replace('<div id="root"></div>', '<div id="root"></div>\n    <div class="demo-badge" aria-label="演示站点标识"><b>DEMO</b> · V2.9.7 演示数据</div>');
+  .replace('</head>', `${scriptAndStyle}\n  </head>`)
+  .replace(
+    '<div id="root"></div>',
+    `<div id="root"></div>\n    <div class="demo-badge" aria-label="演示站点标识"><span><b>DEMO</b> · ${VERSION} 独立体验站</span><button type="button" id="demo-switch-account">切换账号</button></div>\n    <script>(function(){var btn=document.getElementById('demo-switch-account');if(btn)btn.addEventListener('click',function(){try{sessionStorage.removeItem('datong.token');sessionStorage.removeItem('datong.user');localStorage.removeItem('kc.demo.token');}catch(e){}window.location.href=${JSON.stringify(`${PREFIX}/login`)};});})();</script>`,
+  );
 
 fs.writeFileSync(path.join(OUT, 'index.html'), index);
 
@@ -279,16 +392,41 @@ location.replace(prefix+'/?/'+encodeURIComponent(rest+location.search+location.h
 </script></head><body><p>正在打开体验站…</p></body></html>`;
 fs.writeFileSync(path.join(OUT, '404.html'), fallback);
 
+const accountLines = [
+  '| 角色 | 登录账号 | 密码 | 说明 |',
+  '| --- | --- | --- | --- |',
+  '| 管理员 / 实验员 | `demo_admin` | `Demo@2026` | 全部后台与审核权限演示 |',
+  '| 指导教师 | `demo_teacher` | `Demo@2026` | 预约实验室、审批学生申请、查看班级成果 |',
+  '| 学生 | `demo_student` | `Demo@2026` | 预约 / 候补、提交实验申请、发布个人成果 |',
+].join('\n');
+
 fs.writeFileSync(
   path.join(OUT, 'DEMO_README.md'),
   `# 大同科创共享中心预约平台 · 独立体验站
 
 - 地址：https://tyenow.github.io/${REPO}/
-- 版本：V2.9.7
+- 版本：${VERSION}（与当前主分支源码同步构建）
 - 说明：本体验站由真实前端构建产物 \`apps/web/dist\` 生成，所有 \`/api/v1/*\` 请求由 \`demo-api.js\` 在浏览器内以演示数据应答，**不连接生产数据库、不使用 dt.ty2c.com**。
-- 登录：任意账号密码均可进入演示控制台（默认体验访客为实验员角色，可浏览各角色界面；写入操作只改变前端状态，不会持久化到服务器）。
-- V2.9.7 新增功能演示：预约候补排队、智能时段推荐（「荐」角标）、成长档案导出入口、全局搜索（功能直达）、OpenAPI 文档说明；演示数据均为浏览器内模拟，与生产库无关。
-- 重新生成：在本地源码根目录执行 \`node scripts/build-demo-site.mjs\`，再把 \`.demo-site/\` 内容推送到 \`gh-pages\` 分支。
+- 原有成果已清空（成果列表初始为空）；访客在页面内新建的数据只保存在当前浏览器内存中，刷新后恢复初始状态。
+
+## 体验账号与密码
+
+登录页直接展示下方三张演示账号卡，支持一键登录，也可手动输入：
+
+${accountLines}
+
+- 登录后点击左下角「DEMO · ${VERSION} 独立体验站 → 切换账号」可随时退回登录页切换其他角色。
+
+## 重新生成
+
+在源码根目录执行：
+
+\`\`\`bash
+cd apps/web && npm run build && cd ../..
+node scripts/build-demo-site.mjs
+\`\`\`
+
+再把 \`.demo-site/\` 内容推送到 \`gh-pages\` 分支（包含 \`.nojekyll\`）。
 `,
 );
 
@@ -296,4 +434,4 @@ const count = (d) => fs.readdirSync(d, { withFileTypes: true }).reduce((n, e) =>
   const p = path.join(d, e.name);
   return n + (e.isDirectory() ? count(p) : 1);
 }, 0);
-console.log(`体验站生成完成：${OUT}，共 ${count(OUT)} 个文件`);
+console.log(`体验站生成完成：${OUT}，共 ${count(OUT)} 个文件，版本 ${VERSION}`);

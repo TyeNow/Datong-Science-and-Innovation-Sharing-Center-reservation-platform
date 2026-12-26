@@ -1,8 +1,8 @@
-# 前端构建以仓库根为上下文，排除本地依赖与产物，避免把几百 MB 发给 daemon
+# 构建上下文瘦身：依赖由 Dockerfile 在容器内安装，宿主 node_modules 不进上下文
+# （vfs 存储驱动下每个 COPY 层会完整复制，865MB 的 node_modules 会把磁盘撑爆）
 node_modules
 **/node_modules
-**/dist
-**/.git
-**/.env
-**/.env.*
-**/*.log
+apps/web/dist
+apps/api/dist
+.git
+*.log

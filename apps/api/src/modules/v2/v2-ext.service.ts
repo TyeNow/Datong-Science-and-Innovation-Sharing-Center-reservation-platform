@@ -8,7 +8,7 @@ import { PrismaService } from "../../common/prisma/prisma.service";
 import { csvDocument } from "../../common/utils/csv";
 import { isUuid, localDay, requireUuid } from "../../common/utils/validate";
 import { ClassRegistryService } from "../classes/classes.service";
-import { currentSchoolYear } from "./v2-rubric-presets";
+import { RUBRIC_DIMENSIONS, currentSchoolYear } from "./v2-rubric-presets";
 import { YearArchiveGuard, assertYearWritable, assertProjectYearWritable, assertEntityYearWritable } from "./year-archive.guard";
 
 type Q = Record<string, string | undefined>;
@@ -1003,17 +1003,25 @@ export class V2ExtService {
     for (const a of assessments) {
       const scores = json<Record<string, string>>(a.dimension_scores, {});
       for (const [k, v] of Object.entries(scores)) {
-        const n = Number(String(v).replace(/^L/i, "")) || 0;
-        ((dim[k] ??= {})[a.assessor_role] ??= []).push(n);
+        // 只接受 L1–L4，非法/空值不能当成 0 级混进平均（此前会把平均拉低）
+        const m = /^L?([1-4])$/i.exec(String(v ?? "").trim());
+        if (!m) continue;
+        ((dim[k] ??= {})[a.assessor_role] ??= []).push(Number(m[1]));
       }
     }
     const avg = (arr: number[]) => (arr.length ? arr.reduce((x, y) => x + y, 0) / arr.length : 0);
-    const radar = Object.entries(dim).map(([key, byRole]) => ({
-      key,
-      label: key,
-      teacher: `L${Math.round(avg(byRole.teacher ?? [])) || 0}`,
-      self: `L${Math.round(avg(byRole.self ?? [])) || 0}`,
-      peer: `L${Math.round(avg(byRole.peer ?? [])) || 0}`,
+    // 雷达口径修正：未评用 null，不能显示成 L0（L0 不存在，会被前端当成 0 级画在中心）；
+    // 维度必须带中文名，此前 label=key 会显示成 D1…D6。
+    const bak = (byRole: Record<string, number[]> | undefined, role: string) => {
+      const arr = byRole?.[role] ?? [];
+      return arr.length ? `L${Math.max(1, Math.round(avg(arr)))}` : null;
+    };
+    const radar = RUBRIC_DIMENSIONS.map((d) => ({
+      key: d.key,
+      label: d.label,
+      teacher: bak(dim[d.key], "teacher"),
+      self: bak(dim[d.key], "self"),
+      peer: bak(dim[d.key], "peer"),
     }));
     return {
       school_year: year,

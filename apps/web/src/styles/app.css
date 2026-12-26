@@ -2666,7 +2666,11 @@ button:focus-visible {
 .v2-radar-card h3, .v2-narrative-card h3 { margin-top: 0; }
 .v2-radar-wrap { display: flex; flex-direction: column; align-items: center; }
 .v2-radar-legend { display: flex; gap: 16px; font-size: 12px; color: var(--rp-muted); }
-.v2-radar-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.v2-radar-legend span { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.v2-radar-legend em.v2-radar-partial { font-style: normal; color: var(--rp-muted); font-size: 11px; }
+.v2-radar-empty { margin: 10px 0 0; font-size: 12.5px; color: var(--rp-muted); line-height: 1.7; text-align: center; }
+.v2-radar-hint { margin: 8px 0 0; font-size: 11.5px; color: var(--rp-muted); line-height: 1.65; }
+.v2-radar-wrap { overflow: hidden; }
 .v2-radar-legend i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
 .v2-report-hint { font-size: 12.5px; color: var(--rp-muted); line-height: 1.75; margin: 10px 0 0; }
 .v2-narrative-card > p:first-of-type { font-size: 14px; line-height: 1.95; color: var(--rp-ink); background: var(--rp-surface); border-radius: 9px; padding: 14px 16px; }
@@ -3761,3 +3765,18 @@ button:focus-visible {
   /* 手机端顶栏空间紧张，搜索入口保留在成长工作台面板，顶栏隐藏 */
   .kc-global-search { display: none; }
 }
+
+/* V2.9.8 · 成长报告：覆盖率、空态、等级明细表与维度卡片折叠 */
+.v2-report-nums strong small { font-size: 13px; font-weight: 400; color: var(--rp-muted); }
+.v2-report-empty { background: var(--rp-surface); border: 1px dashed var(--rp-line); border-radius: 9px; padding: 14px 16px; }
+.v2-report-empty strong { display: block; color: var(--rp-ink); font-size: 15px; margin-bottom: 6px; }
+.v2-report-empty p { margin: 0 0 4px; font-size: 13px; line-height: 1.8; color: var(--rp-ink); }
+.v2-radar-table { margin-top: 8px; width: 100%; font-size: 12px; color: var(--rp-muted); }
+.v2-radar-table summary { cursor: pointer; }
+.v2-radar-table table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+.v2-radar-table th, .v2-radar-table td { border: 1px solid var(--rp-line); padding: 4px 6px; text-align: left; }
+.v2-dim-score--empty { opacity: .7; }
+.v2-dim-none { margin-left: auto; font-size: 11.5px; color: var(--rp-muted); border: 1px solid var(--rp-line); border-radius: 4px; padding: 1px 6px; }
+.v2-dim-anchor--sub { margin-top: 6px; background: var(--rp-bg); }
+.v2-dim-toggle { margin-top: 8px; background: none; border: 0; padding: 0; cursor: pointer; font-size: 12px; color: var(--rp-seal); text-decoration: underline; }
+.v2-dim-toggle:hover { color: var(--rp-ink); }

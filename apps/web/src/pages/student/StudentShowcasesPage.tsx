@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Input, Modal, Space, Tag, message } from 'antd';
+import { Alert, Button, Card, Input, Modal, Tag, message } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { EmptyState } from '../../components/EmptyState';
@@ -7,6 +7,7 @@ import {
   publicRequestColor,
   publicRequestLabel,
 } from '../../lib/showcase-public';
+import { showcaseStatusText, visibilityText } from '../../lib/showcase-scope';
 import { publicApi, showcasesApi, studentShowcasesApi } from '../../services/resources';
 import {
   showcaseDeletionApi,
@@ -29,6 +30,12 @@ const STATUS_META: Record<string, { text: string; color: string }> = {
  *    首页成果墙是另一批数据；想公开要在「我的成果」里勾选申请，等老师 / 管理员审核；
  *  - **只有删除要提交申请**，由老师 / 实验员 / 管理员审核通过后才真正删除；
  *  - V2 成长档案里的成果佐证链不受影响。
+ *
+ * V2.9.9 · 按角色收敛浏览层级：
+ *  - 学生只看得到「我的成果」（本人），自己的成果可点进详情；
+ *  - 下方「公开成果」是首页成果墙那一批（管理员发布、已公开）的只读浏览，
+ *    学生不能在此查看别人的非公开成果，也不能在此对别人的成果做任何操作；
+ *  - 删除申请仍走审核流，入口保持原样。
  */
 export function StudentShowcasesPage() {
   const navigate = useNavigate();
@@ -93,8 +100,8 @@ export function StudentShowcasesPage() {
       <Alert
         type="info"
         showIcon
-        message="成果由老师或管理员发布，公开与删除都要走审核"
-        description="你名下的成果由老师或管理员在后台创建；想公开到成果墙，请在「我的成果」里勾选申请公开，由老师或管理员审核。为避免误删已归档的实验成果，删除请先提交申请；老师、实验员或管理员审核通过后成果才会移入回收站（仍可恢复）。"
+        message="学生的成果只在这里看得到：本人可查看全部，公开与删除都要走审核"
+        description="你名下的成果由老师或管理员在后台创建，与首页成果墙是两份数据；想公开到成果墙，请在「我的成果」里点「申请公开」，由老师或管理员审核。为避免误删已归档的实验成果，删除请先提交申请；老师、实验员或管理员审核通过后成果才会移入回收站（仍可恢复）。"
       />
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
         <Button onClick={() => navigate('/student/my-showcases')}>去我的成果</Button>
@@ -118,54 +125,103 @@ export function StudentShowcasesPage() {
       ) : null}
 
       {mine.length > 0 ? (
-        <Card size="small" title="我发布的成果">
+        <Card size="small" title="我的成果（只看自己）">
           <div className="stack">
             {mine.map((s) => (
               <div key={s.id} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                <strong>{s.title}</strong>
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ padding: 0, height: 'auto' }}
+                  onClick={() => navigate(`/showcase/${s.id}`)}
+                >
+                  {s.title}
+                </Button>
                 <Tag color={s.status === 'published' ? 'green' : 'gold'}>
-                  {s.status === 'published' ? '已公开' : s.status === 'rejected' ? '已驳回' : '未公开'}
+                  {showcaseStatusText(s.status)}
                 </Tag>
                 <Tag color={publicRequestColor(s.public_request)}>
                   {publicRequestLabel(s.public_request)}
                 </Tag>
-                <Tag>{s.visibility === 'school_only' ? '校内可见' : s.visibility}</Tag>
+                <Tag>{visibilityText(s.visibility)}</Tag>
                 <span className="meta">
                   {s.published_at
                     ? new Date(s.published_at).toLocaleString('zh-CN', { hour12: false })
                     : '—'}
                 </span>
+                {pendingIds.has(s.id) ? (
+                  <Tag color="gold">删除申请待审核</Tag>
+                ) : (
+                  <Button
+                    size="small"
+                    danger
+                    style={{ marginLeft: 'auto' }}
+                    onClick={() => {
+                      setTarget(s);
+                      setReason('');
+                    }}
+                  >
+                    申请删除
+                  </Button>
+                )}
               </div>
             ))}
           </div>
         </Card>
       ) : null}
 
+      <h2 className="section-title" style={{ fontSize: 16, margin: '8px 0' }}>
+        公开成果墙
+      </h2>
+      <p className="meta" style={{ marginTop: 0 }}>
+        这一块是首页成果墙的公开成果（管理员发布、已公开），所有人都能看，只能浏览，不能在这里操作。
+      </p>
       {items.length === 0 ? <EmptyState text="暂无已发布成果。" kind="image" /> : null}
-      {items.map((s) => (
-        <Card
-          key={s.id}
-          title={s.title}
-          extra={
-            <Space>
-              {pendingIds.has(s.id) ? <Tag color="gold">删除申请待审核</Tag> : null}
+      {items.map((s) => {
+        // V2.9.9：公开成果墙是别人的（管理员发布）成果，学生只能浏览。
+        // 只有本人名下的成果（作者是自己）才给「申请删除」入口 —— 别人的成果
+        // 连申请都不该提，后端也不会允许（删除申请只接受本人成果）。
+        const isMine = mine.some((m) => m.id === s.id);
+        return (
+          <Card
+            key={s.id}
+            data-mine={isMine ? '1' : undefined}
+            title={
               <Button
+                type="link"
                 size="small"
-                danger
-                disabled={pendingIds.has(s.id)}
-                onClick={() => {
-                  setTarget(s);
-                  setReason('');
-                }}
+                style={{ padding: 0, height: 'auto', fontWeight: 600 }}
+                onClick={() => navigate(`/showcase/${s.id}`)}
               >
-                申请删除
+                {s.title}
               </Button>
-            </Space>
-          }
-        >
-          <p>{s.summary}</p>
-        </Card>
-      ))}
+            }
+            extra={
+              isMine ? (
+                pendingIds.has(s.id) ? (
+                  <Tag color="gold">删除申请待审核</Tag>
+                ) : (
+                  <Button
+                    size="small"
+                    danger
+                    disabled={pendingIds.has(s.id)}
+                    onClick={() => {
+                      setTarget(s);
+                      setReason('');
+                    }}
+                  >
+                    申请删除
+                  </Button>
+                )
+              ) : (
+                <Tag>仅浏览</Tag>
+              )
+            }
+          >
+            <p>{s.summary}</p>
+          </Card>
+        );
+      })}
 
       <Modal
         title={`申请删除成果：${target?.title ?? ''}`}
@@ -186,7 +242,6 @@ export function StudentShowcasesPage() {
           onChange={(e) => setReason(e.target.value)}
         />
       </Modal>
-
     </div>
   );
 }

@@ -168,11 +168,14 @@ describe('V2.4.30 · 占用平面图与班级画像拆出成长工作台', () =>
     expect(hubSrc).not.toContain('const ALL_TABS');
   });
 
-  it('工作台的页签选项与面板渲染都移除了这两个面板', () => {
+  it('工作台移除占用平面图；班级画像按后续进阶视图需求仅对教职工开放', () => {
+    // floorplan 保持独立页；classportrait 后来按进阶视图需求回归支撑线直达页签，
+    // 但必须保留教职工角色门槛，学生不可见。
     expect(hubSrc).not.toContain("value: 'floorplan'");
-    expect(hubSrc).not.toContain("value: 'classportrait'");
     expect(hubSrc).not.toContain('<LabFloorPlanPanel');
-    expect(hubSrc).not.toContain('<ClassPortraitPanel');
+    expect(hubSrc).toContain("value: 'classportrait'");
+    expect(hubSrc).toContain("tab === 'classportrait' && role !== 'student'");
+    expect(hubSrc).toContain('<ClassPortraitPanel mode="staff" />');
   });
 
   it('基础视图与教程面板清单不再含 floorplan', () => {
@@ -184,12 +187,13 @@ describe('V2.4.30 · 占用平面图与班级画像拆出成长工作台', () =>
     expect(guideSrc).not.toMatch(/^ {2}floorplan: \{/m);
   });
 
-  it('旧 ?tab= 链接自动跳到独立页面', () => {
+  it('旧 ?tab= 链接按现行规则跳转或直达面板', () => {
     expect(hubSrc).toContain("tabParam === 'floorplan'");
     expect(hubSrc).toContain("tabParam === 'classportrait'");
     expect(hubSrc).toContain('<Navigate');
     expect(hubSrc).toContain('/lab-floor-plan');
-    expect(hubSrc).toContain('/class-portrait');
+    // classportrait 留在工作台进阶视图内直接渲染，不再强制 Navigate 到 /class-portrait
+    expect(hubSrc).not.toContain('${basePath}/class-portrait');
   });
 
   it('两个独立页面复用原面板组件，没有复制一套实现', () => {

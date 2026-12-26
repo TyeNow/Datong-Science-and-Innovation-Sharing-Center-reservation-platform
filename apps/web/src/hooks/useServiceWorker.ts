@@ -13,6 +13,9 @@ export function useServiceWorker() {
 
   useEffect(() => {
     if (!import.meta.env.PROD) return;
+    // GitHub Pages 静态体验站：数据在浏览器内存模拟，禁用 SW 离线缓存与接管刷新，
+    // 避免控制器变更触发整页刷新打断演示。
+    if ((window as unknown as { __DEMO_SITE__?: unknown }).__DEMO_SITE__) return;
     if (!('serviceWorker' in navigator)) return;
     // 尊重 Do Not Tracking：用户明确要求不追踪时不做后台注册。
     if (navigator.doNotTrack === '1') return;

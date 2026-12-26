@@ -1,5 +1,6 @@
 import { Button, Form, Input, Modal, Select, Switch, Table, Tag, message } from 'antd';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { BatchBar } from '../../components/BatchBar';
 import { EmptyState } from '../../components/EmptyState';
 
@@ -51,6 +52,7 @@ function hasRichBody(r: Showcase) {
 }
 
 export function AdminShowcasesPage() {
+  const navigate = useNavigate();
   const [items, setItems] = useState<Showcase[]>([]);
   const [counts, setCounts] = useState<ActivityCounts | null>(null);
   const [open, setOpen] = useState(false);
@@ -186,7 +188,16 @@ export function AdminShowcasesPage() {
           pagination={false}
           rowSelection={{ selectedRowKeys: selected, onChange: (keys) => setSelected(keys as string[]) }}
           columns={[
-            { title: '标题', dataIndex: 'title' },
+            { title: '标题', dataIndex: 'title', render: (_, r) => (
+              <Button
+                type="link"
+                size="small"
+                style={{ padding: 0, height: 'auto' }}
+                onClick={() => navigate(`/showcase/${r.id}`)}
+              >
+                {r.title}
+              </Button>
+            ) },
             {
               title: '正文',
               render: (_, r) => (

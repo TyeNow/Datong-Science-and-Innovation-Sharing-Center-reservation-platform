@@ -50,4 +50,26 @@ describe('HTTP 异常过滤器 · 404 文案', () => {
       );
     }
   });
+
+  it('body-parser PayloadTooLargeError（非 HttpException 实例）返回 413 而不是 500', () => {
+    const { host, res, json } = makeHost();
+    const payloadErr = Object.assign(new Error('request entity too large'), {
+      status: 413,
+      statusCode: 413,
+      type: 'entity.too.large',
+    });
+    filter.catch(payloadErr, host);
+    expect(res.status).toHaveBeenCalledWith(413);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 41301 }),
+    );
+  });
+
+  it('body-parser 其他带 status 的 4xx 错误不落入 500', () => {
+    const { host, res, json } = makeHost();
+    const err = Object.assign(new Error('request aborted'), { status: 400, type: 'request.aborted' });
+    filter.catch(err, host);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 40001 }));
+  });
 });

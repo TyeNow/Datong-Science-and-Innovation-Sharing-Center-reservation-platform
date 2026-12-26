@@ -434,6 +434,8 @@ describe('学生成果 · 教师 / 管理员代建后仍不直接上公开墙', 
     expect(where.status).toBe('published');
     // 未审核的学生成果（public_request != approved）被挡在公开列表之外
     expect(JSON.stringify(where.OR)).toContain('approved');
+    // V2.9.9：公开列表只出互联网公开那一档，校内可见 / 校园网只读不对外
+    expect(where.visibility).toBe('internet_public');
   });
 
   it('公开详情页同样要求学生成果已审核通过', async () => {

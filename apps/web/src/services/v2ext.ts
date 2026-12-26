@@ -98,7 +98,7 @@ export const v2extApi = {
     school_year: string;
     student: { name: string; class_name: string | null };
     cards: Record<string, number>;
-    radar: { key: string; label: string; teacher: string; self: string; peer: string }[];
+    radar: { key: string; label: string; teacher: string | null; self: string | null; peer: string | null }[];
     projects: V2Row[]; timeline: V2Row[]; scales: V2Row[]; sections: V2Row[];
   }>('/report/full', query),
   shares: (query: V2Query = {}) => v2get<{ items: V2Row[] }>('/shares', query),

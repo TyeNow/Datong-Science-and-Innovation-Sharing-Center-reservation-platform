@@ -26,7 +26,19 @@ services:
     expose:
       - "3000"
     mem_limit: 640m
-    memswap_limit: 640m
+    # 宿主机补充 2GB swap 后，允许容器最多借用 320MB swap，避免内存瞬时尖峰被直接 OOM 杀掉。
+    memswap_limit: 960m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
     networks:
       - kechuang
       - 1panel-network
@@ -42,6 +54,17 @@ services:
       # 80/443 全部留给 1Panel 的 OpenResty 反代；改回 80:80 会和 OpenResty 抢端口。
       - "127.0.0.1:8081:8081"
     mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8081/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
     networks:
       - kechuang
 

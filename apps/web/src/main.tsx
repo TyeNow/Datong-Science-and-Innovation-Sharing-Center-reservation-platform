@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { App } from './app';
+import { installChunkFailureRecovery } from './lib/chunk-load-recovery';
 import { useServiceWorker } from './hooks/useServiceWorker';
 import { ThemeProvider } from './theme/ThemeProvider';
 import './styles/app.css';
@@ -28,6 +29,9 @@ import './styles/console-paper.css';
 const el = document.getElementById('root');
 if (!el) throw new Error('root missing');
 
+// 发版后旧页面懒加载旧 chunk 会 404；这里统一兜底，自动刷新一次拿新壳子。
+installChunkFailureRecovery();
+
 /** PWA：注册 Service Worker（仅生产构建生效，失败不影响功能）。 */
 function PwaRoot() {
   const { updateReady, applyUpdate } = useServiceWorker();
@@ -47,11 +51,26 @@ function PwaRoot() {
   return <App />;
 }
 
+/**
+ * 子路径部署（如 GitHub Pages 体验站的 /Datong-.../）时，构建器会在 index.html
+ * 注入 <base href="/子路径/">。以它作为 React Router basename，避免 BrowserRouter
+ * 把 /子路径/ 当成未知路由重定向到站点根 /。生产站无 <base> 标签，仍按根路径运行。
+ */
+function routerBasename(): string | undefined {
+  try {
+    const href = document.querySelector('base[href]')?.getAttribute('href') || '';
+    if (href.startsWith('/') && href.length > 1) return href.replace(/\/+$/, '');
+  } catch {
+    // 忽略解析异常，回退默认根路径
+  }
+  return undefined;
+}
+
 createRoot(el).render(
   <StrictMode>
     <ThemeProvider>
       <AppErrorBoundary>
-        <BrowserRouter>
+        <BrowserRouter basename={routerBasename()}>
           <PwaRoot />
         </BrowserRouter>
       </AppErrorBoundary>

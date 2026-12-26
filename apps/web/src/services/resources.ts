@@ -292,6 +292,11 @@ export const showcasesApi = {
   create: (body: CreateShowcaseRequest) =>
     apiFetch<Showcase>('/showcases', { method: 'POST', body: JSON.stringify(body) }),
   get: (id: string) => apiFetch<Showcase>(`/showcases/${id}`),
+  /**
+   * 按登录角色可见范围读取成果详情：学生本人 / 教师本班学生 / 管理员全部。
+   * 越权一律 404（不泄露存在性），前端按「不存在或无权查看」展示。
+   */
+  forMe: (id: string) => apiFetch<Showcase>(`/showcases/${id}/for-me`),
   update: (
     id: string,
     body: Partial<{

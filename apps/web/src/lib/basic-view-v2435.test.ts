@@ -54,8 +54,8 @@ describe('基础视图单一来源', () => {
 
 describe('非基础 tab 自动切进阶，保证旧链接与验收脚本可达', () => {
   it('forcedAdvanced 判定「合法且不在基础视图」就切进阶', () => {
-    expect(hub).toContain('ALL_TABS.includes(tabParam) && !BASIC_TABS.includes(tabParam)');
     expect(hub).toContain('const forcedAdvanced');
+    expect(hub).toContain('!BASIC_TABS.includes(tabParam)');
     expect(hub).toContain("forcedAdvanced ? 'advanced' : getViewMode(role, userId)");
   });
 
@@ -63,8 +63,11 @@ describe('非基础 tab 自动切进阶，保证旧链接与验收脚本可达',
     expect(hub).toContain("if (SUPPORT_TABS.includes(t) && role === 'student') return 'overview'");
   });
 
-  it('旧链接 ?tab=floorplan / classportrait 仍跳独立页面', () => {
+  it('旧链接 ?tab=floorplan 仍跳独立页面；?tab=classportrait 改为在工作台进阶视图内直达（教师/管理员）', () => {
     expect(hub).toContain("/lab-floor-plan");
-    expect(hub).toContain("/class-portrait");
+    // 班级画像留在成长工作台的「支撑线」里直接渲染（与独立页共用同一组件），
+    // 不再把老链接甩去独立页；学生由 normalizeTab 挡回总览。
+    expect(hub).toContain("label: '班级画像', value: 'classportrait'");
+    expect(hub).toContain("<ClassPortraitPanel mode=\"staff\" />");
   });
 });

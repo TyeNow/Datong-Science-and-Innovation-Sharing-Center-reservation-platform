@@ -1,4 +1,4 @@
-import { Button, Form, Input } from 'antd';
+import { Button, Form, Input, theme } from 'antd';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AuthHeader } from '../components/AuthHeader';
@@ -8,6 +8,23 @@ import { login } from '../services/auth';
 import { homePath, setSession } from '../stores/session';
 
 type LoginRole = 'student' | 'teacher' | 'legacy';
+
+/** 仅 GitHub Pages 独立体验站注入的演示账号（生产站无此全局变量，不渲染本面板）。 */
+interface DemoAccountCard {
+  role: string;
+  label: string;
+  principal: string;
+  password: string;
+  name: string;
+}
+
+function getDemoAccounts(): DemoAccountCard[] {
+  try {
+    return (window as unknown as { __DEMO_ACCOUNTS__?: DemoAccountCard[] }).__DEMO_ACCOUNTS__ ?? [];
+  } catch {
+    return [];
+  }
+}
 
 const POINTS: Record<LoginRole, string[]> = {
   student: [
@@ -29,6 +46,9 @@ const POINTS: Record<LoginRole, string[]> = {
 
 export function LoginPage() {
   const nav = useNavigate();
+  const { token } = theme.useToken();
+  const demoAccounts = getDemoAccounts();
+  const [demoLoadingKey, setDemoLoadingKey] = useState<string | null>(null);
   const [role, setRole] = useState<LoginRole>('student');
   const [className, setClassName] = useState('');
   const [studentName, setStudentName] = useState('');
@@ -69,10 +89,31 @@ export function LoginPage() {
     } catch (e) {
       if (e instanceof ApiError && e.code === 42902) setError('尝试过多，请稍后');
       else if (e instanceof ApiError && e.httpStatus === 401)
-        setError(role === 'student' ? '班级、姓名或密码不正确，或注册尚未审核通过' : '账号或密码不正确，或注册尚未审核通过');
+        setError(
+          demoAccounts.length
+            ? '账号或密码不正确，请使用上方演示账号（或点击一键登录）'
+            : role === 'student' ? '班级、姓名或密码不正确，或注册尚未审核通过' : '账号或密码不正确，或注册尚未审核通过',
+        );
       else setError('登录失败，请稍后重试');
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function doDemoLogin(acc: DemoAccountCard) {
+    setDemoLoadingKey(acc.principal);
+    setError('');
+    try {
+      const data = await login({ principal: acc.principal, password: acc.password });
+      const accessToken = data.access_token ?? data.token;
+      if (!accessToken) throw new ApiError('登录响应缺少令牌', 50000, 500);
+      const mustChange = data.user.must_change_password ?? data.must_change_password ?? false;
+      setSession({ token: accessToken, user: { ...data.user, must_change_password: mustChange } });
+      nav(homePath(data.user.role, false), { replace: true });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '演示登录失败，请稍后重试');
+    } finally {
+      setDemoLoadingKey(null);
     }
   }
 
@@ -94,6 +135,47 @@ export function LoginPage() {
         <div className="login-card auth-card">
           <h1>账号登录</h1>
           <p className="auth-subtitle">请选择身份，认证方式不同</p>
+
+          {demoAccounts.length > 0 ? (
+            <section
+              aria-label="体验站演示账号"
+              style={{
+                marginBottom: 20,
+                padding: 14,
+                borderRadius: 10,
+                background: token.colorFillSecondary,
+                border: `1px solid ${token.colorBorderSecondary}`,
+              }}
+            >
+              <div style={{ fontWeight: 600, marginBottom: 4, color: token.colorText }}>
+                体验站演示账号（点击一键登录）
+              </div>
+              <p style={{ margin: '0 0 10px', fontSize: 12, color: token.colorTextSecondary }}>
+                也可手动输入账号与密码；三个角色权限不同，数据仅保存在当前浏览器内存。
+              </p>
+              <div style={{ display: 'grid', gap: 8 }}>
+                {demoAccounts.map((acc) => (
+                  <Button
+                    key={acc.principal}
+                    data-testid={`demo-login-${acc.role}`}
+                    block
+                    disabled={demoLoadingKey !== null}
+                    loading={demoLoadingKey === acc.principal}
+                    onClick={(e) => { e.preventDefault(); void doDemoLogin(acc); }}
+                    style={{ height: 'auto', padding: '8px 12px', textAlign: 'left' }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8 }}>
+                      <span style={{ fontWeight: 600 }}>{acc.label} · {acc.name}</span>
+                      <span style={{ fontSize: 12, color: token.colorPrimary }}>一键进入 →</span>
+                    </div>
+                    <div style={{ fontSize: 12, color: token.colorTextSecondary, marginTop: 2 }}>
+                      账号：{acc.principal}　密码：{acc.password}
+                    </div>
+                  </Button>
+                ))}
+              </div>
+            </section>
+          ) : null}
 
           <div className="login-role-switch" role="tablist" aria-label="登录身份">
             <button

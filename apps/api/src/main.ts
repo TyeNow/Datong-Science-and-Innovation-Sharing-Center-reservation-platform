@@ -12,6 +12,14 @@ async function bootstrap() {
   const isProd = assertProductionSecrets();
 
   const app = await NestFactory.create(AppModule, { cors: false });
+  // 默认 express.json() 上限只有 100KB：批量导入 / 富文本带图时 150KB~1MB 的请求
+  // 会被 body-parser 直接拒掉。这里提前注册 2MB 上限（先注册的解析器先消费，
+  // 后续 Nest 默认解析器看到 req._body 会跳过），并在过滤器里兜底 413。
+  const bodyParserApp = app as unknown as {
+    useBodyParser: (type: string, opts: Record<string, unknown>) => void;
+  };
+  bodyParserApp.useBodyParser("json", { limit: "2mb" });
+  bodyParserApp.useBodyParser("urlencoded", { extended: true, limit: "2mb" });
   app.setGlobalPrefix("api/v1");
   app.enableCors({
     origin: corsOrigins(),
@@ -47,6 +55,8 @@ async function bootstrap() {
   // OpenAPI 在线文档：生产环境 Basic Auth 保护，路径 /api/v1/docs。
   // 中间件必须在 setup 之前注册，否则静态资源绕过鉴权。
   const httpAdapter = app.getHttpAdapter();
+  // 关闭 Express 默认的 X-Powered-By 响应头，减少服务端技术栈指纹暴露。
+  (httpAdapter.getInstance() as { disable?: (name: string) => void }).disable?.("x-powered-by");
   httpAdapter.use("/api/v1/docs", docsBasicAuthMiddleware());
   setupOpenApi(app);
 

@@ -18,5 +18,6 @@ FROM nginx:1.27-alpine
 # nginx 配置独立成文件，避免 heredoc 在后续编辑里被误改。
 # 容器内监听 8081；宿主机只映射 127.0.0.1:8081，80/443 归 OpenResty，容器不占宿主机 80。
 COPY apps/web/nginx.cloud.conf /etc/nginx/conf.d/default.conf
+COPY apps/web/security-headers.conf /etc/nginx/security-headers.conf
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
 EXPOSE 8081

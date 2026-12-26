@@ -7,6 +7,7 @@ import { HomeThemeToggle, type HomeTheme } from '../components/HomeThemeToggle';
 import { RichTextView } from '../components/RichTextView';
 import { SHOWCASE_GALLERIES } from '../data/gallery';
 import { formatDate } from '../lib/format';
+import { showcaseDetailBackPath, showcaseNotFoundText } from '../lib/showcase-scope';
 import { showcasesApi } from '../services/resources';
 import { getUser, homePath } from '../stores/session';
 import type { Showcase, ShowcaseBlock } from '../types/api';
@@ -26,6 +27,11 @@ export function ShowcasePostPage() {
   const [item, setItem] = useState<Showcase | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // 登录后按角色可见范围读详情（学生本人 / 教师本班学生 / 管理员全部），
+  // 未登录按公开详情（与其他匿名访客一致）。
+  const role = user?.role ?? '';
+  const backPath = showcaseDetailBackPath(role);
+  const notFoundText = showcaseNotFoundText(role);
 
   // 与 PublicHomePage 同一套主题写入方式：只动 .pub 根节点，不污染后台 / 登录页。
   // HomeThemeToggle 首次挂载会回调一次已存偏好，刷新后主题自动保持。
@@ -44,12 +50,15 @@ export function ShowcasePostPage() {
   }, []);
 
   useEffect(() => {
-    showcasesApi
-      .get(id)
+    setLoading(true);
+    setError('');
+    // 登录态走按角色可见范围的接口；未登录走公开详情。
+    const req = role ? showcasesApi.forMe(id) : showcasesApi.get(id);
+    req
       .then(setItem)
-      .catch((e) => setError(e instanceof Error ? e.message : '内容加载失败'))
+      .catch(() => setError(notFoundText))
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, role, notFoundText]);
 
   const gallery = item ? SHOWCASE_GALLERIES[item.title] : undefined;
   const cover = item?.cover_storage_key || gallery?.cover;
@@ -115,11 +124,11 @@ export function ShowcasePostPage() {
           <div className="blog-error">
             <h1>内容不存在</h1>
             <p>{error || '这篇文章可能已下架。'}</p>
-            <Link to="/">返回首页</Link>
+            <Link to={backPath}>返回成果列表</Link>
           </div>
         ) : (
           <article className="blog-post">
-            <Link to="/" className="blog-back">← 返回首页</Link>
+            <Link to={backPath} className="blog-back">← 返回成果列表</Link>
             <h1>{item.title}</h1>
             <div className="blog-meta">
               {formatDate(item.published_at || '')} · 成都市第二十中学校 · 大同科创共享中心
@@ -150,8 +159,8 @@ export function ShowcasePostPage() {
               </>
             )}
             <div className="blog-end">— 完 —</div>
-            <Link to="/">
-              <Button className="touch">回到首页</Button>
+            <Link to={backPath}>
+              <Button className="touch">返回成果列表</Button>
             </Link>
           </article>
         )}

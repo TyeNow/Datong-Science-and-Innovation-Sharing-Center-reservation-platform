@@ -2,8 +2,33 @@
 
 成都市第二十中学校（茶店子高中部）实验室预约与共享系统。角色：实验员 `admin`、教师 `teacher`、学生 `student`。教室一体机走学生端覆盖层（`/kiosk/*`），不是第四角色。
 
-> **当前版本：V2.9.7**（NestJS 11 + Prisma 7.10 + PostgreSQL 18 + React 19 / antd 6 / Vite 7.3.7，400 接口 / 326 路径 / 95 表 / 48 迁移，含 PWA 与 Android APK/AAB 工程）。
-> **在线体验站**：`https://tyenow.github.io/Datong-Science-and-Innovation-Sharing-Center-reservation-platform/`（独立静态演示，使用内置演示数据，与生产域名无关）。
+> **当前版本：V2.9.10**（NestJS 11 + Prisma 7.10 + PostgreSQL 18 + React 19 / antd 6 / Vite 7.3.7，含 PWA、Android APK/AAB 工程与 GitHub Pages 独立体验站）。
+> **在线体验站（GitHub Pages）**：`https://tyenow.github.io/Datong-Science-and-Innovation-Sharing-Center-reservation-platform/`
+> 体验站由真实前端构建产物生成，所有接口请求在浏览器内由 `demo-api.js` 模拟应答，**不连接生产数据库、不使用 dt.ty2c.com**，原有成果已清空。
+
+## 体验站账号与密码
+
+登录页直接展示以下 3 张演示账号卡，**点击卡片可一键登录**，也可手动输入账号与密码。登录后点击左下角「DEMO · 切换账号」可随时切换角色。
+
+| 角色 | 登录账号 | 密码 | 体验范围 |
+| --- | --- | --- | --- |
+| 管理员 / 实验员 | `demo_admin` | `Demo@2026` | 实验室与课程管理、用户管理、申请审核、成果管理等后台 |
+| 指导教师 | `demo_teacher` | `Demo@2026` | 实验室预约、新建课程、代学生申请、班级成果查看 |
+| 学生 | `demo_student` | `Demo@2026` | 开放课报名、实验申请、我的成果、成长工作台 |
+
+说明：
+- 账号密码由前端 `demo-api.js` 严格校验，输错密码会提示账号或密码不正确。
+- 演示数据只保存在当前浏览器内存中，不持久化；刷新页面恢复初始状态。
+- **原有成果已全部删除**：首页成果墙与成果列表初始均为空（显示「成果整理中」），访客新建的成果仅临时存在。
+- 本仓库源码与当前 `gh-pages` 体验站同步：`scripts/build-demo-site.mjs` 可从 `apps/web/dist` 一键重新生成体验站。
+
+## V2.9.8–2.9.10 更新摘要
+
+- **成果可见范围收紧**：学生仅看本人、教师看本班学生成果、管理员全量；匿名仅看「已发布 + 互联网公开 + 公开申请已批准 + 授权已核验」的成果，越权访问统一返回 404。
+- **进阶视图与班级画像**：成长工作台支持基础 / 进阶视图，班级画像可在进阶视图「支撑线」页签直接渲染（教职工角色隔离）。
+- **请求体容错**：JSON 解析上限提升至 2MB，`PayloadTooLargeError` 等 body-parser 错误由全局过滤器正确映射为 413（`41301`）/ 400，不再误报 500。
+- **依赖安全加固**：在根 `package.json` 用 `overrides` 统一锁定 `multer ^2.5.0`、`lodash ^4.18.1`、`deepmerge-ts ^8.0.0`、`uuid ^11.1.1`，消除嵌套旧版本漏洞。
+- **运维与安全响应头**：容器启用健康检查与日志轮转，静态页补齐 `X-Content-Type-Options` 等安全头并关闭 `X-Powered-By`。
 
 ## V2.9.5–2.9.7 主要功能
 
@@ -94,6 +119,20 @@ docker compose up --build
 - web `80`（`/api/` 反代到 api）
 
 web Dockerfile 使用 `npm ci`，需要先在 Node 24 下生成 `package-lock.json`。
+
+## 更新 GitHub Pages 独立体验站
+
+前端代码修改后，按以下步骤同步 `gh-pages` 体验站：
+
+```bash
+cd apps/web
+npm run build
+cd ../..
+node scripts/build-demo-site.mjs   # 生成 .demo-site/（含 demo-api.js、index.html、.nojekyll）
+# 将 .demo-site/ 内全部内容提交到 gh-pages 分支根目录
+```
+
+构建器会自动：注入子路径 `<base>` 与 `BrowserRouter` basename 适配、关闭 Service Worker 缓存、写入 3 个演示账号、清空预置成果。
 
 ## 验证范围说明
 

@@ -100,6 +100,17 @@ export class V2Service implements OnModuleInit {
             publishedAt: new Date(),
           },
         });
+      } else {
+        // 内置量规是评分唯一入口：管理员点「发布」某个自建量规时，publishRubric 会把
+        // 所有已发布量规置 retired（含内置 v0.1），导致之后所有评分报「量规尚未发布」。
+        // 启动时若没有任何 published，就把内置 v0.1 恢复为 published（幂等）。
+        const published = await this.prisma.v2Rubric.findFirst({ where: { status: "published" } });
+        if (!published && exists.status !== "published") {
+          await this.prisma.v2Rubric.update({
+            where: { id: exists.id },
+            data: { status: "published", publishedAt: new Date() },
+          });
+        }
       }
     } catch {
       // 迁移尚未执行时（如本地类型检查）静默跳过，下次启动会补齐
@@ -512,8 +523,10 @@ export class V2Service implements OnModuleInit {
   }
 
   async publishRubric(actor: AuthUser, id: string) {
+    // 内置量规是评分主入口，卸载旧版本时不能连它一起 retired：
+    // 只 retire「非内置版本」的旧 published。
     await this.prisma.v2Rubric.updateMany({
-      where: { status: "published" },
+      where: { status: "published", versionLabel: { not: RUBRIC_VERSION } },
       data: { status: "retired" },
     });
     const row = await this.prisma.v2Rubric.update({
@@ -857,11 +870,15 @@ export class V2Service implements OnModuleInit {
         );
         return hit ? (hit.dimensionScores as Record<string, string>)[d.key] : null;
       };
-      const evidence = assessments
-        .filter((a) => typeof a.dimensionScores === "object" && a.dimensionScores !== null &&
-          (a.dimensionScores as Record<string, string>)[d.key])
-        .slice(0, 1)
-        .map(() => records.find((r) => r.id === assessments[0]?.recordId)?.question || null)[0] ?? null;
+      // 证据取「该维度最近一次被评价的实验记录问题」——此前误用 assessments[0]
+      // （最新一条评价，且不一定是这个维度的），会串行到别的维度。
+      const evidence = (() => {
+        const hit = assessments.find(
+          (a) => typeof a.dimensionScores === "object" && a.dimensionScores !== null &&
+            (a.dimensionScores as Record<string, string>)[d.key],
+        );
+        return hit ? records.find((r) => r.id === hit.recordId)?.question?.trim() || null : null;
+      })();
       return {
         key: d.key,
         label: d.label,
@@ -872,7 +889,8 @@ export class V2Service implements OnModuleInit {
         teacher: pick("teacher"),
         teacher_label: (() => {
           const v = pick("teacher");
-          return v ? `L${v.slice(1)} ${LEVEL_LABELS[v] ?? ""}`.trim() : null;
+          const hit = v && LEVEL_LABELS[v] ? `${v} ${LEVEL_LABELS[v]}` : v || null;
+          return hit;
         })(),
         evidence,
       };

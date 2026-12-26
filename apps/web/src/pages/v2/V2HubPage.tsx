@@ -34,6 +34,7 @@ import { FunnelPanel } from './hub/FunnelPanel';
 import { FailureArchivePanel } from './hub/FailureArchivePanel';
 import { ConsentPanel } from './hub/ConsentPanel';
 import { ProjectLifecyclePanel } from './hub/ProjectLifecyclePanel';
+import { ClassPortraitPanel } from './hub/ClassPortraitPanel';
 
 /**
  * V2.2 · 成长工作台
@@ -70,17 +71,23 @@ const SUPPORT_OPTIONS = [
   { label: '实验室看板', value: 'lab' },
   { label: '数据治理', value: 'governance' },
   { label: '授权核验', value: 'consent' },
+  // 班级画像在进阶视图「支撑线」里留一个直达页签（教师/管理员），
+  // 与侧边栏独立页走同一套权限与后端白名单；学生不显示。
+  { label: '班级画像', value: 'classportrait' },
 ];
 
 function visibleTabs(mode: 'basic' | 'advanced', role: string) {
   if (mode === 'basic') return BASIC_TABS;
   if (role === 'student') return RECORD_TABS;
-  return ALL_TABS;
+  // 教师 / 管理员：进阶视图展示全部支撑功能（记录线 10 + 支撑线 8，含班级画像）。
+  return [...ALL_TABS, 'classportrait'];
 }
 
 function normalizeTab(t: string | null, role: string, visible: string[]): string {
   if (!t || !visible.includes(t)) return 'overview';
+  // 学生永远不能落在支撑线面板（含班级画像）；教师/管理员可见集合已含 classportrait。
   if (SUPPORT_TABS.includes(t) && role === 'student') return 'overview';
+  if (t === 'classportrait' && role === 'student') return 'overview';
   return t;
 }
 
@@ -92,13 +99,21 @@ export function V2HubPage() {
   const userId = user?.id ?? 'anon';
   const basePath = `/${role}`;
   const tabParam = params.get('tab');
+  // 角色白名单：学生永远只看记录线，教师/管理员才看得到支撑线（含班级画像）。
+  // 判定与 visibleTabs 同一来源，避免某条渲染分支漏判。
+  const tabAllowed = (t: string | null): t is string => Boolean(t && visibleTabs('advanced', role).includes(t));
 
   // V2.4.35：基础视图收敛到 5 个核心面板后，任何「不在基础视图里的合法 tab」
   // 都强制切到进阶。这样旧链接、收藏夹与验收脚本里的 ?tab=failure/family/
   // lifecycle/funnel/consent 仍能直达面板，只精简默认视图、不丢可达性。
+  // classportrait 是进阶视图「支撑线」的页签（不在 ALL_TABS 里），同样强制切进阶，
+  // 否则打开 ?tab=classportrait 会停在基础视图的「总览」。
   // 学生仍由 normalizeTab 把支撑线面板挡回总览（角色权限不变）。
   const forcedAdvanced = Boolean(
-    tabParam && ALL_TABS.includes(tabParam) && !BASIC_TABS.includes(tabParam),
+    tabParam &&
+      tabAllowed(tabParam) &&
+      !BASIC_TABS.includes(tabParam) &&
+      (ALL_TABS.includes(tabParam) || SUPPORT_TABS.includes(tabParam) || tabParam === 'classportrait'),
   );
   const [viewMode, setView] = useState<'basic' | 'advanced'>(() =>
     forcedAdvanced ? 'advanced' : getViewMode(role, userId),
@@ -106,7 +121,7 @@ export function V2HubPage() {
   const visible = visibleTabs(viewMode, role);
   const [tab, setTab] = useState(() => normalizeTab(tabParam, role, visible));
   const [group, setGroup] = useState<'record' | 'support'>(() =>
-    tabParam && SUPPORT_TABS.includes(tabParam) ? 'support' : 'record',
+    tabParam && (SUPPORT_TABS.includes(tabParam) || tabParam === 'classportrait') ? 'support' : 'record',
   );
   const [tourOpen, setTourOpen] = useState(() => !hasSeenGuide(role, userId));
   const contents = useGuideContents();
@@ -121,14 +136,11 @@ export function V2HubPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabParam, role]);
 
-  // 旧链接兼容：两个面板已拆成独立页面，收藏夹与历史验收脚本里的
-  // ?tab=... 直接跳过去，不在工作台里留下「看得见却点不到」的空页签。
-  // 学生没有班级画像权限，访问 ?tab=classportrait 会自然落到总览。
+  // 旧链接兼容：占用平面图已拆成独立页面，?tab=floorplan 直接跳过去。
+  // 班级画像不再甩去独立页 —— 进阶视图「支撑线」里有直达页签（教师/管理员），
+  // 在工作台内直接渲染同一组件；学生没有权限，normalizeTab 会把它挡回总览。
   if (tabParam === 'floorplan') {
     return <Navigate to={`${basePath}/lab-floor-plan`} replace />;
-  }
-  if (tabParam === 'classportrait' && role !== 'student') {
-    return <Navigate to={`${basePath}/class-portrait`} replace />;
   }
   // V2.6.5：成果从成长工作台移到独立成果页。
   // 旧的 ?tab=showcase 链接不要变成 404，直接把人送到该去的成果页。
@@ -205,7 +217,7 @@ export function V2HubPage() {
             onChange={(v) => {
               const g = String(v) as 'record' | 'support';
               setGroup(g);
-              const list = g === 'record' ? RECORD_TABS : SUPPORT_TABS;
+              const list = g === 'record' ? RECORD_TABS : SUPPORT_OPTIONS.map((o) => o.value);
               setTab(list.find((x) => visible.includes(x)) ?? 'overview');
             }}
             options={[
@@ -216,7 +228,7 @@ export function V2HubPage() {
           <span className="meta">
             {group === 'record'
               ? '人人可用：从预约到会话到档案到报告。'
-              : '教师与管理员：量表、流程、教研、家校、实验室与数据治理。'}
+              : '教师与管理员：量表、流程、教研、家校、实验室、数据治理与授权核验，含班级画像。'}
           </span>
         </div>
       )}
@@ -232,7 +244,9 @@ export function V2HubPage() {
       </div>
 
       <div className="v2hub-body" key={tab}>
-        <PanelHelp guide={contents.panels[tab]} role={role} userId={userId} basePath={basePath} />
+        {contents.panels[tab] ? (
+          <PanelHelp guide={contents.panels[tab]} role={role} userId={userId} basePath={basePath} />
+        ) : null}
         {tab === 'overview' ? <OverviewPanel onNavigate={setTab} /> : null}
         {tab === 'session' ? <SessionPanel /> : null}
         {tab === 'projects' ? <ProjectsPanel /> : null}
@@ -250,6 +264,11 @@ export function V2HubPage() {
         {tab === 'failure' ? <FailureArchivePanel /> : null}
         {tab === 'consent' ? <ConsentPanel /> : null}
         {tab === 'lifecycle' ? <ProjectLifecyclePanel /> : null}
+        {tab === 'classportrait' && role !== 'student' && tabAllowed('classportrait') ? (
+          <div className="v2hub-classportrait">
+            <ClassPortraitPanel mode="staff" />
+          </div>
+        ) : null}
       </div>
 
       <V2GuideTour role={role} guide={contents.roles[role]} open={tourOpen} onFinish={finishTour} />
