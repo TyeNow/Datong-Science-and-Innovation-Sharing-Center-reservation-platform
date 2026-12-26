@@ -13,10 +13,11 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DIST = path.join(ROOT, 'apps/web/dist');
+const DIST = path.join(ROOT, 'apps/web/.demo-dist');
 const OUT = path.join(ROOT, '.demo-site');
 const REPO = 'Datong-Science-and-Innovation-Sharing-Center-reservation-platform';
 const PREFIX = `/${REPO}`;
@@ -27,8 +28,21 @@ try {
   if (m) VERSION = m[0];
 } catch {}
 
+// 以 GitHub Pages 子路径为 Vite base 重新构建一份专用产物：确保 __vitePreload 动态懒加载 chunk、
+// modulepreload 与 CSS url() 全部指向 /<repo>/assets/，而不是 GitHub Pages 根 /assets/（否则懒加载全 404）。
+if (!process.env.SKIP_DEMO_VITE_BUILD) {
+  const viteBin = path.join(ROOT, 'node_modules/.bin/vite');
+  const bin = fs.existsSync(viteBin) ? viteBin : path.join(ROOT, 'apps/web/node_modules/.bin/vite');
+  const r = spawnSync(bin, ['build', '--base', `${PREFIX}/`, '--outDir', '.demo-dist', '--emptyOutDir'], {
+    cwd: path.join(ROOT, 'apps/web'),
+    stdio: 'inherit',
+    env: { ...process.env, NODE_ENV: 'production' },
+  });
+  if (r.status !== 0) throw new Error(`Vite 体验站构建失败（退出码 ${r.status}）`);
+}
+
 if (!fs.existsSync(path.join(DIST, 'index.html'))) {
-  throw new Error('缺少 apps/web/dist/index.html，请先构建前端（cd apps/web && npm run build）');
+  throw new Error('缺少 apps/web/.demo-dist/index.html，体验站前端构建未完成');
 }
 
 fs.rmSync(OUT, { recursive: true, force: true });
@@ -406,7 +420,7 @@ fs.writeFileSync(
 
 - 地址：https://tyenow.github.io/${REPO}/
 - 版本：${VERSION}（与当前主分支源码同步构建）
-- 说明：本体验站由真实前端构建产物 \`apps/web/dist\` 生成，所有 \`/api/v1/*\` 请求由 \`demo-api.js\` 在浏览器内以演示数据应答，**不连接生产数据库、不使用 dt.ty2c.com**。
+- 说明：本体验站由真实前端源码按 \`apps/web/.demo-dist\`（Vite base 指向体验站子路径）构建生成，所有 \`/api/v1/*\` 请求由 \`demo-api.js\` 在浏览器内以演示数据应答，**不连接生产数据库、不使用 dt.ty2c.com**。
 - 原有成果已清空（成果列表初始为空）；访客在页面内新建的数据只保存在当前浏览器内存中，刷新后恢复初始状态。
 
 ## 体验账号与密码
@@ -419,10 +433,9 @@ ${accountLines}
 
 ## 重新生成
 
-在源码根目录执行：
+在源码根目录执行（脚本会自动以 \`${PREFIX}/\` 为 base 运行一次 Vite 构建到 \`apps/web/.demo-dist\`）：
 
 \`\`\`bash
-cd apps/web && npm run build && cd ../..
 node scripts/build-demo-site.mjs
 \`\`\`
 
