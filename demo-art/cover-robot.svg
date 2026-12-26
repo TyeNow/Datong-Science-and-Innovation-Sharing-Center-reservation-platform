@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="DEMO PROJECT 01 · ROBOTICS">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f2d3a"/><stop offset="1" stop-color="#1d5568"/></linearGradient>
+  <linearGradient id="ac" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#fbbf24"/></linearGradient>
+  <radialGradient id="glow" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#2dd4bf" stop-opacity="0.28"/><stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/></radialGradient>
+  <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1"/></pattern>
+</defs>
+<rect width="800" height="500" rx="24" fill="url(#bg)"/>
+<rect width="800" height="500" rx="24" fill="url(#grid)"/>
+<ellipse cx="400" cy="230" rx="360" ry="230" fill="url(#glow)"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<g stroke="#f4f7f6" stroke-width="4">
+  <path d="M40 420 Q200 350 360 420 T760 400" fill="none" stroke="#2dd4bf" stroke-dasharray="14 12" stroke-width="6"/>
+  <rect x="220" y="210" width="320" height="125" rx="24" fill="#1d5568" stroke="#2dd4bf" stroke-width="5"/>
+  <rect x="275" y="155" width="210" height="55" rx="14" fill="#ffffff" fill-opacity="0.12" stroke="#f4f7f6"/>
+  <circle cx="330" cy="182" r="14" fill="#fbbf24" stroke="none"/><circle cx="425" cy="182" r="14" fill="#fbbf24" stroke="none"/>
+  <path d="M255 335h250" stroke="#fbbf24" stroke-width="8"/>
+  <g fill="#0b2029" stroke="#f4f7f6" stroke-width="6"><circle cx="270" cy="355" r="40"/><circle cx="490" cy="355" r="40"/></g>
+  <circle cx="270" cy="355" r="14" fill="#2dd4bf" stroke="none"/><circle cx="490" cy="355" r="14" fill="#2dd4bf" stroke="none"/>
+  <path d="M570 140 Q620 175 570 210M605 115 Q675 175 605 235" fill="none" stroke="#fbbf24" stroke-width="5"/>
+  <rect x="105" y="250" width="65" height="120" rx="10" fill="#2dd4bf" fill-opacity="0.25" stroke="#2dd4bf"/>
+</g></g>
+<rect x="28" y="24" width="190" height="30" rx="15" fill="#0b1b22" fill-opacity="0.45" stroke="#ffffff" stroke-opacity="0.18"/>
+<text x="44" y="44" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#ffffff" fill-opacity="0.85" letter-spacing="1.5">DEMO PROJECT 01 · ROBOTICS</text>
+<circle cx="748" cy="39" r="5" fill="#2dd4bf"/><circle cx="730" cy="39" r="5" fill="#fbbf24" fill-opacity="0.7"/>
+</svg>

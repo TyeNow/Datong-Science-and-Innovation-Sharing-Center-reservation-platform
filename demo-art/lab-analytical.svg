@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="LAB 03 · ANALYTICAL">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16263f"/><stop offset="1" stop-color="#233c63"/></linearGradient>
+  <linearGradient id="ac" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c9cff"/><stop offset="1" stop-color="#54e0c7"/></linearGradient>
+  <radialGradient id="glow" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#7c9cff" stop-opacity="0.28"/><stop offset="1" stop-color="#7c9cff" stop-opacity="0"/></radialGradient>
+  <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1"/></pattern>
+</defs>
+<rect width="800" height="500" rx="24" fill="url(#bg)"/>
+<rect width="800" height="500" rx="24" fill="url(#grid)"/>
+<ellipse cx="400" cy="230" rx="360" ry="230" fill="url(#glow)"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<g stroke="#f4f7f6" stroke-width="4">
+  <rect x="95" y="160" width="290" height="230" rx="24" fill="#ffffff" fill-opacity="0.08"/>
+  <rect x="125" y="195" width="130" height="75" rx="10" fill="#0d1b2e" stroke="#7c9cff"/>
+  <path d="M140 250l22-22 18 12 22-28 24 38" stroke="#7c9cff" stroke-width="4"/>
+  <circle cx="305" cy="220" r="14" fill="#54e0c7" stroke="none"/>
+  <circle cx="345" cy="220" r="14" fill="#7c9cff" stroke="none"/>
+  <rect x="130" y="300" width="220" height="40" rx="8" fill="#ffffff" fill-opacity="0.1"/>
+  <path d="M120 390v22M360 390v22" stroke="#9fc6cf"/>
+  <g transform="translate(435 115)">
+    <path d="M20 260h290M20 260V10" stroke="#9fc6cf" stroke-width="3"/>
+    <path d="M25 255 C55 255 60 250 78 250 C95 250 105 110 125 110 C145 110 152 245 175 245 C195 245 205 175 225 175 C245 175 252 252 275 252 L305 252" fill="url(#ac)" fill-opacity="0.35" stroke="#54e0c7" stroke-width="5"/>
+    <line x1="125" y1="110" x2="125" y2="260" stroke="#7c9cff" stroke-dasharray="6 6" stroke-width="3"/>
+  </g>
+</g></g>
+<rect x="28" y="24" width="190" height="30" rx="15" fill="#0b1b22" fill-opacity="0.45" stroke="#ffffff" stroke-opacity="0.18"/>
+<text x="44" y="44" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#ffffff" fill-opacity="0.85" letter-spacing="1.5">LAB 03 · ANALYTICAL</text>
+<circle cx="748" cy="39" r="5" fill="#7c9cff"/><circle cx="730" cy="39" r="5" fill="#54e0c7" fill-opacity="0.7"/>
+</svg>

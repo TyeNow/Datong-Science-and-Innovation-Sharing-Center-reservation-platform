@@ -13,35 +13,63 @@
     }
   } catch (e) {}
 
-  var G = function (series, n) {
-    return Array.from({ length: n }, function (_, i) {
-      return PREFIX + '/gallery/' + series + '/' + String(i + 1).padStart(2, '0') + '.webp';
-    });
+  // 纯原创矢量插画：不使用任何真实活动照片或实验室实拍照片
+  var A = function (name) { return PREFIX + '/demo-art/' + name + '.svg'; };
+  var LAB_SVG = {
+    'lab-101': 'lab-chem-a', 'lab-102': 'lab-chem-b', 'lab-103': 'lab-analytical',
+    'lab-201': 'lab-bio-micro', 'lab-202': 'lab-molecular', 'lab-301': 'lab-physics-optics',
+    'lab-302': 'lab-em', 'lab-401': 'lab-ai-robot', 'lab-402': 'lab-3d-print',
+    'lab-501': 'lab-art', 'lab-502': 'lab-showcase'
   };
-  var art = G('art-tech-festival', 17);
-  var maker = G('maker-courses', 15);
-  var awards = G('awards', 3);
-
-  var LAB_IMAGES = [art[0], maker[0], maker[3], art[4], awards[0], maker[7], art[8], maker[10]];
   var labs = [
-    { id: 'lab-101', name: '化学探究实验室 A', room_code: '101', capacity: 48, open_status: 'open', verification_status: 'verified', subject: '化学', stage: '高中', advisor_name: '李老师', images: [LAB_IMAGES[0]], hazards: ['chem', 'glass'], hazard_labels: ['化学试剂', '玻璃器皿'] },
-    { id: 'lab-102', name: '化学创新实验室 B', room_code: '102', capacity: 40, open_status: 'open', verification_status: 'verified', subject: '化学', stage: '高中', advisor_name: '王老师', images: [LAB_IMAGES[4]], hazards: ['chem'], hazard_labels: ['化学试剂'] },
-    { id: 'lab-103', name: '分析化学实验室', room_code: '103', capacity: 36, open_status: 'maintenance', verification_status: 'verified', subject: '化学', stage: '高中', advisor_name: '李老师', images: [LAB_IMAGES[1]], hazards: ['chem'], hazard_labels: ['化学试剂'] },
-    { id: 'lab-201', name: '生物显微实验室', room_code: '201', capacity: 42, open_status: 'open', verification_status: 'verified', subject: '生物', stage: '高中', advisor_name: '陈老师', images: [LAB_IMAGES[2]], hazards: ['bio'], hazard_labels: ['生物样本'] },
-    { id: 'lab-202', name: '分子与细胞实验室', room_code: '202', capacity: 40, open_status: 'open', verification_status: 'verified', subject: '生物', stage: '高中', advisor_name: '陈老师', images: [LAB_IMAGES[5]], hazards: ['bio'], hazard_labels: ['生物样本'] },
-    { id: 'lab-301', name: '力学与光学实验室', room_code: '301', capacity: 48, open_status: 'open', verification_status: 'verified', subject: '物理', stage: '高中', advisor_name: '赵老师', images: [LAB_IMAGES[3]], hazards: ['laser'], hazard_labels: ['激光防护'] },
-    { id: 'lab-302', name: '电磁学实验中心', room_code: '302', capacity: 44, open_status: 'open', verification_status: 'verified', subject: '物理', stage: '高中', advisor_name: '赵老师', images: [LAB_IMAGES[6]], hazards: ['electric'], hazard_labels: ['用电安全'] },
-    { id: 'lab-401', name: '人工智能与机器人教室', room_code: '401', capacity: 45, open_status: 'open', verification_status: 'verified', subject: '信息技术', stage: '高中', advisor_name: '刘老师', images: [LAB_IMAGES[7]], hazards: [], hazard_labels: [] },
-    { id: 'lab-402', name: '创客工坊 · 3D 打印区', room_code: '402', capacity: 36, open_status: 'open', verification_status: 'verified', subject: '通用技术', stage: '高中', advisor_name: '刘老师', images: [maker[12]], hazards: ['heat'], hazard_labels: ['高温设备'] },
-    { id: 'lab-501', name: '数字艺术与装置空间', room_code: '501', capacity: 40, open_status: 'open', verification_status: 'verified', subject: '艺术', stage: '高中', advisor_name: '周老师', images: [art[5]], hazards: [], hazard_labels: [] },
-    { id: 'lab-502', name: '科创路演与成果展厅', room_code: '502', capacity: 80, open_status: 'open', verification_status: 'verified', subject: '综合', stage: '高中', advisor_name: '周老师', images: [awards[1]], hazards: [], hazard_labels: [] }
+    { id: 'lab-101', name: '化学探究实验室 A', room_code: '101', capacity: 48, open_status: 'open', verification_status: 'verified', subject: '化学', stage: '高中', advisor_name: '李老师', images: [], hazards: ['chem', 'glass'], hazard_labels: ['化学试剂', '玻璃器皿'] },
+    { id: 'lab-102', name: '化学创新实验室 B', room_code: '102', capacity: 40, open_status: 'open', verification_status: 'verified', subject: '化学', stage: '高中', advisor_name: '王老师', images: [], hazards: ['chem'], hazard_labels: ['化学试剂'] },
+    { id: 'lab-103', name: '分析化学实验室', room_code: '103', capacity: 36, open_status: 'maintenance', verification_status: 'verified', subject: '化学', stage: '高中', advisor_name: '李老师', images: [], hazards: ['chem'], hazard_labels: ['化学试剂'] },
+    { id: 'lab-201', name: '生物显微实验室', room_code: '201', capacity: 42, open_status: 'open', verification_status: 'verified', subject: '生物', stage: '高中', advisor_name: '陈老师', images: [], hazards: ['bio'], hazard_labels: ['生物样本'] },
+    { id: 'lab-202', name: '分子与细胞实验室', room_code: '202', capacity: 40, open_status: 'open', verification_status: 'verified', subject: '生物', stage: '高中', advisor_name: '陈老师', images: [], hazards: ['bio'], hazard_labels: ['生物样本'] },
+    { id: 'lab-301', name: '力学与光学实验室', room_code: '301', capacity: 48, open_status: 'open', verification_status: 'verified', subject: '物理', stage: '高中', advisor_name: '赵老师', images: [], hazards: ['laser'], hazard_labels: ['激光防护'] },
+    { id: 'lab-302', name: '电磁学实验中心', room_code: '302', capacity: 44, open_status: 'open', verification_status: 'verified', subject: '物理', stage: '高中', advisor_name: '赵老师', images: [], hazards: ['electric'], hazard_labels: ['用电安全'] },
+    { id: 'lab-401', name: '人工智能与机器人教室', room_code: '401', capacity: 45, open_status: 'open', verification_status: 'verified', subject: '信息技术', stage: '高中', advisor_name: '刘老师', images: [], hazards: [], hazard_labels: [] },
+    { id: 'lab-402', name: '创客工坊 · 3D 打印区', room_code: '402', capacity: 36, open_status: 'open', verification_status: 'verified', subject: '通用技术', stage: '高中', advisor_name: '刘老师', images: [], hazards: ['heat'], hazard_labels: ['高温设备'] },
+    { id: 'lab-501', name: '数字艺术与装置空间', room_code: '501', capacity: 40, open_status: 'open', verification_status: 'verified', subject: '艺术', stage: '高中', advisor_name: '周老师', images: [], hazards: [], hazard_labels: [] },
+    { id: 'lab-502', name: '科创路演与成果展厅', room_code: '502', capacity: 80, open_status: 'open', verification_status: 'verified', subject: '综合', stage: '高中', advisor_name: '周老师', images: [], hazards: [], hazard_labels: [] }
   ].map(function (l) {
-    return Object.assign({}, l, { campus: '茶店子校区', display_name: l.name + '（' + l.advisor_name + '）' });
+    return Object.assign({}, l, { images: [A(LAB_SVG[l.id])], campus: '茶店子校区', display_name: l.name + '（' + l.advisor_name + '）' });
   });
 
-  // 原有成果已全部清空：不再预置艺术科技节、科创课程、科技节颁奖等旧成果。
-  // 访客在体验过程中自行创建的成果仅 push 到此内存数组，刷新页面后恢复为空。
-  var showcases = [];
+  // 原有真实成果与真实活动照片已全部移除；以下为纯虚构、配原创 SVG 矢量插画的演示条目，
+  // 便于展示首页成果横滚与图文详情页的完整视觉效果。访客自行新建的数据仍仅在内存中生效。
+  function makeDemoShowcase(id, title, summary, cover, labArt, body1, body2, day) {
+    var coverUrl = A(cover);
+    return {
+      id: id, title: title, summary: summary, cover_storage_key: coverUrl,
+      published_at: '2026-12-' + day, status: 'published', visibility: 'internet_public',
+      public_request: 'approved', consent_status: 'verified', author_id: null, images: [coverUrl],
+      content: '',
+      blocks: [
+        { type: 'heading', text: '探究背景（虚拟演示内容）' },
+        { type: 'paragraph', text: body1 },
+        { type: 'image', src: A(labArt), caption: '实验场景与原理概念图（原创矢量插画）' },
+        { type: 'heading', text: '方案设计与迭代过程' },
+        { type: 'paragraph', text: body2 },
+        { type: 'paragraph', text: '说明：本条为体验站内置的纯虚拟演示成果，人物、数据与图片均不来自真实学校活动。' }
+      ]
+    };
+  }
+  var showcases = [
+    makeDemoShowcase('demo-sc-1', '循迹小车的六周进化（演示）', '从底盘重心、轮距配比到红外循迹阈值，用六组对照实验讲清小车跑偏的原因与调参方法。', 'cover-robot', 'lab-ai-robot',
+      '本条目用于演示成果横滚卡片与图文详情页的呈现效果。假设小组在首周测试中发现小车在弯道频繁冲出轨道，于是把问题聚焦到传感器离地高度与左右轮差速校准上。',
+      '同学们先固定底盘高度，再分别测试 3mm、5mm、8mm 三档探头间距下的识别准确率，并绘制转向响应曲线。最终选定 5mm 方案并加入弯道预减速逻辑，圈速与稳定性同步提升。', '20'),
+    makeDemoShowcase('demo-sc-2', '叶片气孔密度观察图鉴（演示）', '用指甲油画印法观察向阳与背阴叶片下表皮气孔分布，比较两类叶片的适应策略。', 'cover-bio', 'lab-bio-micro',
+      '虚拟实验设定校园同一树种向阳面与背阴面各取五片成熟叶片，统一滴加同等厚度指甲油，风干后用透明胶带完整揭取表皮制片。',
+      '在显微镜 400 倍视野下随机选取五个不重叠视野计数，向阳面平均每视野 132 个、背阴面平均 98 个，与植物减少蒸腾的适应机制相互印证。', '18'),
+    makeDemoShowcase('demo-sc-3', '走廊光感节能灯原型方案（演示）', '基于人体红外与光照度双传感器联动，设计人来灯亮、无人延时降亮的低功耗走廊照明原型。', 'cover-lights', 'lab-em',
+      '演示原型针对教学楼走廊夜间长明灯耗电的问题，使用光敏电阻判断环境亮度，再用热释电传感器捕捉人体移动信号。',
+      '通过单片机 PWM 调光把无人时段灯光维持在 20% 微亮待机，检测到有人经过后在 0.4 秒内升至全亮，模拟实测节电率约 62%。', '15'),
+    makeDemoShowcase('demo-sc-4', '简易雨水多级过滤柱测试（演示）', '对比砂石、活性炭与滤纸组合层级，测试过滤前后水样浊度与 pH 值变化。', 'cover-water', 'lab-analytical',
+      '演示项目用透明亚克力柱搭建五级填料，依次铺设纱布、石英砂、活性炭与滤棉，控制进水流量一致，记录每级滤液的清澈度。',
+      '测试发现活性炭层对异色异味改善最明显，但单次大水量冲洗会导致细粉流失；改为分层固定并先小流量预湿后，出水 pH 稳定在 7.2 左右。', '12')
+  ];
 
   var courses = [
     { id: 'course-1', title: '开源硬件入门：从电路到原型', description: '认识常见传感器与单片机，完成一件可交互的小作品。', summary: '认识常见传感器与单片机，完成一件可交互的小作品。', lab_id: 'lab-402', course_date: '2026-12-30', period_ids: ['p5', 'p6'], period_names: ['第 5 节', '第 6 节'], starts_at: '2026-12-30T14:00:00+08:00', ends_at: '2026-12-30T16:00:00+08:00', signup_open_at: '2026-12-24T08:00:00+08:00', signup_close_at: '2026-12-29T18:00:00+08:00', signup_deadline: '2026-12-29T18:00:00+08:00', room: '402', lab_name: '创客工坊 · 3D 打印区', enrolled_count: 24, remaining: 12, capacity: 36, status: 'published' },
@@ -240,8 +268,52 @@
         }]
       } };
     }
-    if (method === 'GET' && clean === '/notifications/unread-count') return { data: { count: 0, unread: 0 } };
-    if (method === 'GET' && (clean === '/notifications' || clean === '/guide-contents' || clean === '/holidays' || clean === '/equipment' || clean === '/equipment/options' || clean === '/rosters' || clean === '/journal' || clean === '/growth' || clean === '/projects' || clean === '/feedback' || clean === '/showcase-deletion-requests')) {
+    var demoProjects = [
+      { id: 'demo-p-1', title: '探究 pH 对过氧化氢酶活性的影响（演示）', summary: '注射器法定量测定不同 pH 下产气速率', status: 'active', progress: 65, owner_name: '体验学生·林知远', class_name: '高二体验班', tags: ['演示', '化学'], updated_at: '2026-12-24T10:00:00+08:00', created_at: '2026-11-20T09:00:00+08:00' },
+      { id: 'demo-p-2', title: '校园植物叶片气孔密度观察（演示）', summary: '比较向阳与背阴叶片的蒸腾适应结构', status: 'closed', progress: 100, owner_name: '体验学生·林知远', class_name: '高二体验班', tags: ['演示', '生物'], updated_at: '2026-12-18T15:00:00+08:00', created_at: '2026-11-05T09:00:00+08:00' },
+      { id: 'demo-p-3', title: '循迹小车弯道稳定性优化（演示）', summary: '传感器间距与差速控制的参数整定', status: 'active', progress: 45, owner_name: '体验学生·林知远', class_name: '高二体验班', tags: ['演示', '机器人'], updated_at: '2026-12-25T11:00:00+08:00', created_at: '2026-12-01T09:00:00+08:00' }
+    ];
+    if (method === 'GET' && clean === '/v2-ext/overview') {
+      return { data: {
+        school_year: '2026-2027',
+        cards: { projects: 3, active_projects: 2, records: 16, quick: 12, posts: 8, pending_posts: 2, scales: 12, shares: 2, comments: 24 },
+        modules: [
+          { key: 'session', label: '实验会话', hint: '签到、过程证据与实验小结', href: '' },
+          { key: 'projects', label: '课题档案', hint: '版本化实验记录与迭代反思', href: '' },
+          { key: 'stage', label: '课题流程', hint: '立项到结题的节点跟踪', href: '' },
+          { key: 'data', label: '量表统计', hint: '前后测量表对比分析', href: '' },
+          { key: 'report', label: '成长报告', hint: '自动汇总多维成长证据', href: '' },
+          { key: 'cobuild', label: '班级共建', hint: '同学共享方法与资源', href: '' },
+          { key: 'consent', label: '授权核验', hint: '公开成果的未成年人授权', href: '' },
+          { key: 'funnel', label: '转化漏斗', hint: '从预约到成果的转化路径', href: '' }
+        ],
+        feed: [
+          { title: '完成「循迹小车弯道稳定性优化」第 3 次实验记录（演示）', actor_name: '体验学生·林知远', created_at: '2026-12-25T16:30:00+08:00' },
+          { title: '教师点评了酶活性探究的第 4 版方案（演示）', actor_name: '体验教师·周岚', created_at: '2026-12-24T10:20:00+08:00' },
+          { title: '预约化学探究实验室 A 周五第 5–6 节（演示）', actor_name: '体验教师·周岚', created_at: '2026-12-23T09:10:00+08:00' },
+          { title: '上传叶片气孔观察显微示意图（演示）', actor_name: '体验学生·林知远', created_at: '2026-12-22T15:00:00+08:00' }
+        ],
+        notices: [
+          { title: '您的开放课报名已确认：开源硬件入门（演示）', is_read: false, created_at: '2026-12-26T08:30:00+08:00' },
+          { title: '实验方案评审意见已发布，请查看流程节点（演示）', is_read: false, created_at: '2026-12-25T14:10:00+08:00' },
+          { title: '实验室安全须知已完成年度确认', is_read: true, created_at: '2026-12-20T09:00:00+08:00' }
+        ],
+        scale_samples: 12
+      } };
+    }
+    if (method === 'GET' && clean === '/v2-ext/projects') {
+      return { data: { items: demoProjects, board: { active: demoProjects.filter(function (p) { return p.status === 'active'; }), archived: [], closed: demoProjects.filter(function (p) { return p.status === 'closed'; }) }, tags: [{ tag: '演示', count: 3 }, { tag: '化学', count: 1 }, { tag: '生物', count: 1 }, { tag: '机器人', count: 1 }], total: demoProjects.length } };
+    }
+    if (method === 'GET' && clean === '/v2-ext/feed') return { data: { items: [] } };
+    if (method === 'GET' && clean === '/experiment-requests') {
+      return { data: page([
+        { id: 'demo-req-1', title: '过氧化氢酶活性测定自主实验申请（演示）', status: 'approved', created_at: '2026-12-20T10:00:00+08:00' },
+        { id: 'demo-req-2', title: '叶表皮显微制片观察申请（演示）', status: 'pending', created_at: '2026-12-24T14:00:00+08:00' }
+      ], rawUrl) };
+    }
+    if (method === 'GET' && clean === '/notifications/unread-count') return { data: { count: 2, unread: 2 } };
+    if (method === 'GET' && clean === '/notifications') return { data: page([{ id: 'n1', title: '您的开放课报名已确认：开源硬件入门（演示）', body: '开课时间 12 月 30 日第 5–6 节', is_read: false, created_at: '2026-12-26T08:30:00+08:00' }, { id: 'n2', title: '实验方案评审意见已发布（演示）', body: '教师已给出第 4 版方案修改建议', is_read: false, created_at: '2026-12-25T14:10:00+08:00' }], rawUrl) };
+    if (method === 'GET' && (clean === '/guide-contents' || clean === '/holidays' || clean === '/equipment' || clean === '/equipment/options' || clean === '/rosters' || clean === '/journal' || clean === '/growth' || clean === '/projects' || clean === '/feedback' || clean === '/showcase-deletion-requests')) {
       return { data: page([], rawUrl) };
     }
     if (method === 'GET') return { data: {} };
@@ -261,7 +333,7 @@
       var method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
       var result;
       try { result = handle(m[1], method, init, url); }
-      catch (e) { result = { data: {} }; }
+      catch (e) { (window.__DEMO_ERRORS__ = window.__DEMO_ERRORS__ || []).push(String(e && e.stack || e)); result = { data: {} }; }
       var status = result.__status || 200;
       var code = result.code != null ? result.code : (status === 200 ? 0 : 50000);
       var payload = { code: code, data: result.data !== undefined ? result.data : {}, message: result.message || (status === 200 ? 'ok' : '请求失败') };

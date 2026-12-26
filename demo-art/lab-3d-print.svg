@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="LAB 09 · 3D FABRICATION">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#152d2c"/><stop offset="1" stop-color="#214944"/></linearGradient>
+  <linearGradient id="ac" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4ade80"/><stop offset="1" stop-color="#fb923c"/></linearGradient>
+  <radialGradient id="glow" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#4ade80" stop-opacity="0.28"/><stop offset="1" stop-color="#4ade80" stop-opacity="0"/></radialGradient>
+  <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1"/></pattern>
+</defs>
+<rect width="800" height="500" rx="24" fill="url(#bg)"/>
+<rect width="800" height="500" rx="24" fill="url(#grid)"/>
+<ellipse cx="400" cy="230" rx="360" ry="230" fill="url(#glow)"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<g stroke="#f4f7f6" stroke-width="4">
+  <rect x="120" y="85" width="330" height="340" rx="16" fill="#ffffff" fill-opacity="0.04"/>
+  <path d="M150 120h270M150 395h270" stroke="#4ade80" stroke-width="10"/>
+  <line x1="270" y1="120" x2="270" y2="230" stroke="#9fc6cf" stroke-width="4"/>
+  <rect x="235" y="125" width="150" height="30" rx="8" fill="#214944" stroke="#f4f7f6"/>
+  <rect x="280" y="195" width="60" height="45" rx="8" fill="#fb923c" stroke="#f4f7f6"/>
+  <path d="M292 240h36l-10 22h-16z" fill="#f4f7f6" stroke="none"/>
+  <g fill="#4ade80" stroke="none" fill-opacity="0.85">
+    <rect x="240" y="350" width="110" height="14" rx="4"/><rect x="250" y="330" width="90" height="14" rx="4"/>
+    <rect x="260" y="310" width="70" height="14" rx="4"/><rect x="270" y="290" width="50" height="14" rx="4"/><rect x="278" y="268" width="34" height="16" rx="4"/>
+  </g>
+  <g transform="translate(560 165)" stroke="#fb923c" stroke-width="4" fill="#214944">
+    <circle cx="50" cy="50" r="34"/><circle cx="50" cy="50" r="14" fill="none"/>
+    <g stroke-width="12"><path d="M50 8v14M50 78v14M8 50h14M78 50h14M20 20l10 10M70 70l10 10M80 20l-10 10M30 70l-10 10"/></g>
+  </g>
+  <circle cx="615" cy="355" r="42" fill="none" stroke="#4ade80" stroke-width="10"/>
+  <circle cx="615" cy="355" r="18" fill="none" stroke="#f4f7f6" stroke-width="4"/>
+</g></g>
+<rect x="28" y="24" width="190" height="30" rx="15" fill="#0b1b22" fill-opacity="0.45" stroke="#ffffff" stroke-opacity="0.18"/>
+<text x="44" y="44" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#ffffff" fill-opacity="0.85" letter-spacing="1.5">LAB 09 · 3D FABRICATION</text>
+<circle cx="748" cy="39" r="5" fill="#4ade80"/><circle cx="730" cy="39" r="5" fill="#fb923c" fill-opacity="0.7"/>
+</svg>

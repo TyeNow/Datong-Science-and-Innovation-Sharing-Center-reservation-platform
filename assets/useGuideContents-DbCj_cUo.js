@@ -1,0 +1,1 @@
+import{r as a}from"./react-CU9iUVRi.js";import{b as l,P as n,c as o,d as i,e as u}from"./guide-C0XUyMW8.js";function p(){const[r,t]=a.useState({panels:n,roles:l,loading:!0});return a.useEffect(()=>{let s=!0;return o.published().then(e=>{s&&t({panels:u(e.panels??[]),roles:i(e.roles??[]),loading:!1})}).catch(()=>{s&&t(e=>({...e,loading:!1}))}),()=>{s=!1}},[]),r}export{p as u};
