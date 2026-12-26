@@ -159,3 +159,16 @@ vite.config.ts.timestamp-*
 .demo-dist/
 
 .demo-site/
+
+# 敏感密钥与证书（严禁提交）
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+secrets.json
+credentials.json
+.env.cloud*
