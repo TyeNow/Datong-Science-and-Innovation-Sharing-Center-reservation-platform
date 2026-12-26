@@ -1,0 +1,77 @@
+<view class="page">
+  <view class="head">
+    <text class="head-title">自主实验申请</text>
+    <text class="meta">提交后 2 个工作日内由实验员反馈</text>
+  </view>
+
+  <empty-state wx:if="{{!loggedIn}}" text="登录后可提交自主实验申请" actionText="去登录" bind:action="goLogin" />
+  <empty-state wx:elif="{{loading}}" loading="{{true}}" />
+  <empty-state wx:elif="{{error}}" text="{{error}}" actionText="重新加载" bind:action="load" />
+
+  <block wx:else>
+    <view class="card">
+      <view class="field">
+        <view class="field-label">实验名称<text class="req">*</text></view>
+        <input class="input" maxlength="60" value="{{title}}" placeholder="例如：探究楞次定律" bindinput="onTitle" />
+        <view wx:if="{{titleError}}" class="field-hint err">{{titleError}}</view>
+      </view>
+      <view class="field">
+        <view class="field-label">实验方案说明（选填）</view>
+        <textarea class="textarea" maxlength="800" value="{{description}}" placeholder="实验目的、所需器材、预计步骤与安全注意事项" bindinput="onDesc" />
+        <view class="field-hint">写清安全事项能明显加快审核，实验员会按方案准备器材。</view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="card-title">意向实验室</view>
+      <picker wx:if="{{labs.length}}" range="{{labs}}" range-key="name" value="{{labIndex}}" bindchange="pickLab">
+        <view class="picker">
+          <text>{{labs[labIndex].name}}（{{labs[labIndex].room_code}}）</text>
+          <text class="meta">切换 ›</text>
+        </view>
+      </picker>
+      <view wx:else class="meta">暂无可申请的实验室</view>
+    </view>
+
+    <view class="card">
+      <view class="card-title">日期</view>
+      <scroll-view class="strip" scroll-x enable-flex>
+        <view
+          wx:for="{{dates}}"
+          wx:key="value"
+          class="strip-item {{date === item.value ? 'strip-item-on' : ''}}"
+          data-value="{{item.value}}"
+          bindtap="pickDate"
+        >
+          <view class="strip-day">{{item.label}}</view>
+          <view class="strip-date">{{item.sub}}</view>
+        </view>
+      </scroll-view>
+    </view>
+
+    <view class="card">
+      <view class="card-title">节次（可多选）</view>
+      <view class="chips">
+        <view
+          wx:for="{{periods}}"
+          wx:key="id"
+          class="chip {{item.picked ? 'chip-on' : ''}}"
+          data-id="{{item.id}}"
+          bindtap="togglePeriod"
+        >
+          {{item.name}}
+          <text class="chip-time">{{item.range}}</text>
+        </view>
+      </view>
+    </view>
+
+    <button class="btn btn-block" loading="{{submitting}}" disabled="{{submitting}}" bindtap="submit">
+      {{submitting ? '提交中…' : '提交申请'}}
+    </button>
+    <view class="footnote">
+      同一时段已有在途申请时不能重复提交。获批后该时段会在实验室占用表中锁定，请按时到场。
+    </view>
+  </block>
+
+  <view class="safe-bottom"></view>
+</view>

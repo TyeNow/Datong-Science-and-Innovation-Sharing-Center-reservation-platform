@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "预约实验室",
+  "usingComponents": {
+    "empty-state": "/components/empty-state/empty-state"
+  }
+}

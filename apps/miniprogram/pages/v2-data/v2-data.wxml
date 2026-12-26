@@ -1,0 +1,142 @@
+<view class="page">
+  <view class="v2-hero">
+    <view class="v2-hero-eyebrow">ASSESSMENT DATA</view>
+    <view class="v2-hero-title">量表与统计录入</view>
+    <view class="v2-hero-sub">前后测结果与学校层汇总数据分开存放；汇总计数只用于活动统计，不参与个体创新思维提升判定。</view>
+  </view>
+
+  <view class="v2-notice v2-notice-warn">TTCT 题目、计时与计分有授权规范：正式施测由教师线下按规范完成，平台只保存维度结果，不提供题目、不自动计分。</view>
+
+  <view class="v2-block">
+    <view class="v2-chips">
+      <view wx:for="{{tabs}}" wx:key="key" class="v2-chip {{tab === item.key ? 'v2-chip-on' : ''}}"
+        data-key="{{item.key}}" bindtap="pickTab">{{item.label}}</view>
+    </view>
+  </view>
+
+  <!-- 前后测 -->
+  <block wx:if="{{tab === 'scales'}}">
+    <view class="v2-block">
+      <view class="card-title">录入一次施测结果</view>
+      <view class="v2-form">
+        <view class="v2-field">
+          <text class="v2-label">学生 *</text>
+          <input class="input" placeholder="输入姓名或学号搜索" value="{{keyword}}" bindinput="onKeyword" bindconfirm="searchStudent" />
+          <view wx:if="{{students.length > 0}}" class="v2-chips">
+            <view wx:for="{{students}}" wx:key="id" class="v2-chip {{studentId === item.id ? 'v2-chip-on' : ''}}"
+              data-id="{{item.id}}" bindtap="pickStudent">{{item.name}}</view>
+          </view>
+          <view class="v2-actions"><button class="btn btn-ghost btn-sm" bindtap="searchStudent">搜索</button></view>
+        </view>
+        <view class="v2-field">
+          <text class="v2-label">轮次</text>
+          <view class="v2-chips">
+            <view wx:for="{{rounds}}" wx:key="key" class="v2-chip {{round === item.key ? 'v2-chip-on' : ''}}"
+              data-key="{{item.key}}" bindtap="pickRound">{{item.label}}</view>
+          </view>
+        </view>
+        <view class="v2-field">
+          <text class="v2-label">量表 / 工具名称</text>
+          <input class="input" maxlength="64" value="{{instrument}}" bindinput="onInstrument" />
+        </view>
+        <view class="v2-field">
+          <text class="v2-label">维度分数（可只填已测维度）</text>
+          <view wx:for="{{dims}}" wx:key="key" class="v2-score-line">
+            <text class="v2-score-name">{{item.key}} {{item.label}}</text>
+            <input class="input v2-score-input" type="number" placeholder="未测" value="{{item.value}}"
+              data-index="{{index}}" bindinput="onDimValue" />
+          </view>
+        </view>
+        <view class="v2-field">
+          <text class="v2-label">原始总分（仅后台保存，学生/家长端不展示）</text>
+          <input class="input" type="number" placeholder="可不填" value="{{rawTotal}}" bindinput="onRawTotal" />
+        </view>
+        <view class="v2-field">
+          <text class="v2-label">备注</text>
+          <textarea class="textarea" maxlength="1000" placeholder="施测条件、注意事项" value="{{note}}" bindinput="onNote" />
+        </view>
+      </view>
+      <view class="v2-actions"><button class="btn" disabled="{{saving}}" bindtap="saveScale">保存结果</button></view>
+    </view>
+
+    <view class="v2-section-title">已录入（{{scales.length}}）</view>
+    <view class="v2-block">
+      <view wx:if="{{scales.length === 0}}"><empty-state text="暂无前后测记录" /></view>
+      <view wx:else>
+        <view wx:for="{{scales}}" wx:key="id" class="v2-item">
+          <view class="v2-tags">
+            <text class="v2-tag">{{item.round_label}}</text>
+            <text class="v2-tag v2-tag-gray">{{item.school_year}}</text>
+          </view>
+          <text class="v2-item-title">{{item.student_name}} · {{item.instrument}}</text>
+          <text class="v2-item-sub">{{item.date_text}} · {{item.dims_text}}</text>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <!-- 汇总统计 -->
+  <block wx:elif="{{tab === 'stats'}}">
+    <view class="v2-block">
+      <view class="card-title">录入学期汇总</view>
+      <view class="v2-form">
+        <view class="v2-field">
+          <text class="v2-label">学期</text>
+          <view class="v2-chips">
+            <view wx:for="{{terms}}" wx:key="key" class="v2-chip {{term === item.key ? 'v2-chip-on' : ''}}"
+              data-key="{{item.key}}" bindtap="pickTerm">{{item.label}}</view>
+          </view>
+        </view>
+        <view class="v2-field">
+          <text class="v2-label">班级（留空为全校）</text>
+          <input class="input" placeholder="如 高2026届3班" value="{{className}}" bindinput="onClassName" />
+        </view>
+        <view class="v2-field">
+          <text class="v2-label">各类实验开展次数</text>
+          <input class="input" type="number" value="{{experimentCount}}" bindinput="onExperiment" />
+        </view>
+        <view class="v2-field">
+          <text class="v2-label">学生参与次数</text>
+          <input class="input" type="number" value="{{participationCount}}" bindinput="onParticipation" />
+        </view>
+        <view class="v2-field">
+          <text class="v2-label">创新活动学生参展次数</text>
+          <input class="input" type="number" value="{{exhibitionCount}}" bindinput="onExhibition" />
+        </view>
+      </view>
+      <view class="v2-hint">同一学年 + 学期 + 班级重复录入会覆盖原值。</view>
+      <view class="v2-actions"><button class="btn" disabled="{{saving}}" bindtap="saveStat">保存汇总</button></view>
+    </view>
+
+    <view class="v2-section-title">已录入（{{stats.length}}）</view>
+    <view class="v2-block">
+      <view wx:if="{{stats.length === 0}}"><empty-state text="暂无汇总数据" /></view>
+      <view wx:else>
+        <view wx:for="{{stats}}" wx:key="id" class="v2-item">
+          <text class="v2-item-title">{{item.school_year}} {{item.term}}学期 · {{item.class_label}}</text>
+          <text class="v2-item-sub">实验 {{item.experiment_count}} 次 · 参与 {{item.student_participation_count}} 次 · 参展 {{item.exhibition_count}} 次</text>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <!-- 量规版本 -->
+  <block wx:else>
+    <view class="v2-block">
+      <view class="card-title">量规版本</view>
+      <view class="v2-hint">量规 v0.1 已由教研组确认并内置发布。改量规只新增版本，历史评分始终绑定原版本。</view>
+      <view wx:for="{{rubrics}}" wx:key="id" class="v2-item">
+        <view class="v2-tags">
+          <text class="v2-tag">{{item.version_label}}</text>
+          <text class="v2-tag {{item.published ? 'v2-tag-green' : 'v2-tag-gray'}}">{{item.status_label}}</text>
+        </view>
+        <text class="v2-item-body">{{item.framework_note}}</text>
+        <view wx:if="{{isAdmin && !item.published}}" class="v2-actions">
+          <button class="btn btn-sm" data-id="{{item.id}}" bindtap="publish">发布此版本</button>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <view class="safe-bottom"></view>
+</view>

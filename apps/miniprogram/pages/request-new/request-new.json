@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "自主实验申请",
+  "usingComponents": {
+    "empty-state": "/components/empty-state/empty-state"
+  }
+}

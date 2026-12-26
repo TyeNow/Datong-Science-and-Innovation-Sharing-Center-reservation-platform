@@ -1,0 +1,1654 @@
+// Prisma 7 逻辑 schema。权威约束在 0001_init.sql，禁止 prisma migrate 生成 GiST。
+// 包版本双锁 7.10.0。脚本必须 npx prisma@7.10.0。
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  admin
+  teacher
+  student
+}
+
+enum UserStatus {
+  active
+  disabled
+}
+
+enum UserApprovalStatus {
+  pending
+  approved
+  rejected
+}
+
+enum LabOpenStatus {
+  open
+  closed
+  maintenance
+}
+
+enum LabVerificationStatus {
+  pending_verification
+  verified
+}
+
+enum OccupancySource {
+  teacher
+  experiment_request
+  open_course
+  legacy_migration
+}
+
+enum ReservationStatus {
+  pending
+  approved
+  rejected
+  cancelled
+  completed
+  expired
+}
+
+enum ExperimentRequestStatus {
+  pending
+  approved
+  rejected
+  withdrawn
+  completed
+}
+
+/// 驳回理由六档，与 SPEC §6 一致。自由文本只作补充说明，不进统计口径。
+enum RejectReasonCode {
+  safety
+  materials
+  equipment
+  time_conflict
+  procedure
+  other
+}
+
+enum CourseStatus {
+  draft
+  published
+  signup_closed
+  completed
+  cancelled
+}
+
+enum EnrollmentStatus {
+  enrolled
+  waitlisted
+  cancelled
+}
+
+enum IdempotencyState {
+  processing
+  completed
+  failed
+}
+
+enum ShowcaseStatus {
+  pending_review
+  published
+  rejected
+}
+
+enum ShowcaseVisibility {
+  school_only
+  campus_network_readonly
+  internet_public
+}
+
+enum ConsentStatus {
+  unverified
+  verified
+  not_applicable
+}
+
+/// 意见反馈分类：教师 / 学生提交时选择，便于实验员分拣。
+enum FeedbackCategory {
+  lab
+  reservation
+  course
+  account
+  showcase
+  other
+}
+
+enum FeedbackStatus {
+  pending
+  processing
+  resolved
+  closed
+}
+
+enum HolidayKind {
+  holiday
+}
+
+enum MigrationKind {
+  timetable
+  activity
+  occupancy
+}
+
+enum MigrationBatchStatus {
+  uploaded
+  reviewed
+  committed
+  cutover
+  rejected
+}
+
+enum StagingValidationStatus {
+  pending
+  valid
+  invalid
+  committed
+}
+
+enum ReconcileRunStatus {
+  running
+  succeeded
+  failed
+}
+
+model User {
+  id                       String             @id @default(uuid()) @db.Uuid
+  /// 登录名的「存活唯一性」由迁移 0042 的部分唯一索引维护：
+  /// CREATE UNIQUE INDEX ... ON users(principal) WHERE deleted_at IS NULL;
+  /// 这里刻意不写 @unique —— Prisma 不支持带 WHERE 的部分索引，写成全表唯一
+  /// 会让软删账号继续占登录名（同名不同人重注册就得复活旧 id、继承成长档案）。
+  /// 查询一律走 findFirst({ where: { principal, deletedAt: null } })，能命中该索引。
+  principal                String
+  name                     String
+  role                     UserRole
+  passwordHash             String             @map("password_hash")
+  tokenVer                 Int                @default(1) @map("token_ver")
+  mustChangePassword       Boolean            @default(true) @map("must_change_password")
+  status                   UserStatus         @default(active)
+  approvalStatus           UserApprovalStatus @default(approved) @map("approval_status")
+  registrationSubmittedAt  DateTime?          @map("registration_submitted_at") @db.Timestamptz(6)
+  registrationReviewedAt   DateTime?          @map("registration_reviewed_at") @db.Timestamptz(6)
+  registrationReviewedBy   String?            @map("registration_reviewed_by") @db.Uuid
+  registrationRejectReason String?            @map("registration_reject_reason")
+  /// 学生班级或教师教研组，如 高一二班 / 信息技术组
+  className                String?            @map("class_name")
+  /// 年级或学段，如 高一 / 高二 / 教师
+  grade                    String?            @map("grade")
+  /// 用于小程序手机号登录的绑定；仅管理员或学生本人登记
+  phone                    String?            @map("phone")
+  /// 邮箱通知通道（V2.1）。必须先通过验证码验证归属，才会写 email_verified_at。
+  /// 未验证的邮箱不接收任何邮件，防止被人当成发信跳板。
+  email                   String?            @map("email")
+  emailVerifiedAt         DateTime?          @map("email_verified_at") @db.Timestamptz(6)
+  /// 用户是否愿意接收邮件通知（默认关闭，需用户主动开启）
+  emailNotifyEnabled      Boolean            @default(false) @map("email_notify_enabled")
+  externalId               String?            @map("external_id")
+  ssoIssuer                String?            @map("sso_issuer")
+  lastLoginAt              DateTime?          @map("last_login_at") @db.Timestamptz(6)
+  createdAt                DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt                DateTime?          @map("deleted_at") @db.Timestamptz(6)
+
+  kioskSessions            KioskSession[]
+  wxBinding                WxBinding?
+  emailVerifications       EmailVerification[]
+  emailDeliveries          EmailDelivery[]
+  deletionRequests         ShowcaseDeletionRequest[] @relation("DeletionRequester")
+  equipmentLoans           V2EquipmentLoan[]
+  showcases                Showcase[]              @relation("ShowcaseAuthor")
+  reservations             Reservation[]       @relation("ReservationOwner")
+  experimentRequests       ExperimentRequest[]
+  enrollments              Enrollment[]
+  notifications            Notification[]
+  feedbacks                Feedback[]          @relation("FeedbackAuthor")
+  repliedFeedbacks         Feedback[]          @relation("FeedbackReplier")
+  verifiedLabs             Lab[]               @relation("LabVerifier")
+  idempotencyKeys          IdempotencyKey[]
+  uploadedMedia            MediaObject[]
+  auditLogs                AuditLog[]
+  migrationBatchesUploaded MigrationBatch[]    @relation("MigrationUploader")
+  migrationBatchesReviewed MigrationBatch[]    @relation("MigrationReviewer")
+  migrationBatchesCutover  MigrationBatch[]    @relation("MigrationCutover")
+
+  @@index([approvalStatus, createdAt])
+  @@map("users")
+}
+
+model KioskSession {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  deviceId   String    @map("device_id")
+  lastSeenAt DateTime  @map("last_seen_at") @db.Timestamptz(6)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, deviceId, lastSeenAt])
+  @@map("kiosk_sessions")
+}
+
+/// 微信小程序与账号的一对一绑定。一个微信只登一个身份，一个身份也只绑一个微信，
+/// 否则同一学生在两台手机上重复下单无法追溯。
+model WxBinding {
+  id      String   @id @default(uuid()) @db.Uuid
+  openid  String   @unique
+  userId  String   @unique @map("user_id") @db.Uuid
+  boundAt DateTime @default(now()) @map("bound_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("wx_bindings")
+}
+
+model Lab {
+  id                 String                @id @default(uuid()) @db.Uuid
+  roomCode           String                @unique @map("room_code")
+  name               String
+  campus             String?
+  building           String?
+  roomNo             String?               @map("room_no")
+  capacity           Int?
+  /// 实验室实拍图（站内 /api/v1/uploads/<uuid> 或 /gallery/ 路径），最多 8 张
+  images             String[]             @default([]) @map("images")
+  /// 安全隐患标签 key：由管理员在「实验室与节次」设置页从平台预设中勾选
+  hazards            String[]             @default([]) @map("hazards")
+  /// V2.2：学科（化学/物理/生物…）、学段（初中/高中）、指导老师姓名
+  subject            String?              @map("subject") @db.VarChar(32)
+  stage              String?              @map("stage") @db.VarChar(16)
+  advisorName        String?              @map("advisor_name") @db.VarChar(64)
+  openStatus         LabOpenStatus         @default(closed) @map("open_status")
+  verificationStatus LabVerificationStatus @default(pending_verification) @map("verification_status")
+  verifiedBy         String?               @map("verified_by") @db.Uuid
+  verifiedAt         DateTime?             @map("verified_at") @db.Timestamptz(6)
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt          DateTime?             @map("deleted_at") @db.Timestamptz(6)
+
+  verifier           User?               @relation("LabVerifier", fields: [verifiedBy], references: [id])
+  aliases            LabAlias[]
+  reservations       Reservation[]
+  experimentRequests ExperimentRequest[]
+  courses            Course[]
+  equipmentLinks     V2EquipmentLab[]
+  equipmentLoans     V2EquipmentLoan[]
+
+  @@map("labs")
+}
+
+model LabAlias {
+  id        String   @id @default(uuid()) @db.Uuid
+  labId     String   @map("lab_id") @db.Uuid
+  alias     String
+  source    String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  lab Lab @relation(fields: [labId], references: [id])
+
+  @@index([labId])
+  @@map("lab_aliases")
+}
+
+model Period {
+  id          String    @id @default(uuid()) @db.Uuid
+  name        String
+  sortNo      Int       @map("sort_no")
+  startsLocal DateTime  @map("starts_local") @db.Time(0)
+  endsLocal   DateTime  @map("ends_local") @db.Time(0)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  @@map("periods")
+}
+
+model SchoolHoliday {
+  id        String      @id @default(uuid()) @db.Uuid
+  date      DateTime    @unique @db.Date
+  name      String
+  kind      HolidayKind @default(holiday)
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("school_holidays")
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(6)
+}
+
+model Reservation {
+  id           String                    @id @default(uuid()) @db.Uuid
+  labId        String                    @map("lab_id") @db.Uuid
+  userId       String                    @map("user_id") @db.Uuid
+  date         DateTime                  @db.Date
+  periodIds    String[]                  @map("period_ids") @db.Uuid
+  startsAt     DateTime                  @map("starts_at") @db.Timestamptz(6)
+  endsAt       DateTime                  @map("ends_at") @db.Timestamptz(6)
+  during       Unsupported("tstzrange")?
+  status       ReservationStatus
+  source       OccupancySource
+  sourceId     String?                   @map("source_id") @db.Uuid
+  groupId      String?                   @map("group_id") @db.Uuid
+  remark       String?
+  rejectReason String?                   @map("reject_reason")
+  createdAt    DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt    DateTime?                 @map("deleted_at") @db.Timestamptz(6)
+
+  lab               Lab                @relation(fields: [labId], references: [id])
+  user              User               @relation("ReservationOwner", fields: [userId], references: [id])
+  experimentRequest ExperimentRequest?
+  course            Course?
+
+  @@index([labId, startsAt])
+  @@index([userId, createdAt])
+  @@index([source, sourceId])
+  @@index([groupId])
+  @@map("reservations")
+}
+
+model ExperimentRequest {
+  id                 String                  @id @default(uuid()) @db.Uuid
+  userId             String                  @map("user_id") @db.Uuid
+  labId              String                  @map("lab_id") @db.Uuid
+  title              String
+  description        String?
+  status             ExperimentRequestStatus @default(pending)
+  dueAt              DateTime                @map("due_at") @db.Timestamptz(6)
+  slaOverdue         Boolean                 @default(false) @map("sla_overdue")
+  reservationId      String?                 @unique @map("reservation_id") @db.Uuid
+  /// 代提交人（教师/管理员代学生提交时记录操作者），学生自提为空
+  submittedBy        String?                 @map("submitted_by") @db.Uuid
+  rejectReasonCode   RejectReasonCode?       @map("reject_reason_code")
+  rejectReasonDetail String?                 @map("reject_reason_detail")
+  createdAt          DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt          DateTime?               @map("deleted_at") @db.Timestamptz(6)
+
+  user        User         @relation(fields: [userId], references: [id])
+  lab         Lab          @relation(fields: [labId], references: [id])
+  reservation Reservation? @relation(fields: [reservationId], references: [id])
+
+  @@index([status, dueAt])
+  @@map("experiment_requests")
+}
+
+model Course {
+  id            String       @id @default(uuid()) @db.Uuid
+  title         String
+  description   String?
+  labId         String       @map("lab_id") @db.Uuid
+  courseDate    DateTime     @map("course_date") @db.Date
+  periodIds     String[]     @map("period_ids") @db.Uuid
+  startsAt      DateTime     @map("starts_at") @db.Timestamptz(6)
+  endsAt        DateTime     @map("ends_at") @db.Timestamptz(6)
+  signupOpenAt  DateTime     @map("signup_open_at") @db.Timestamptz(6)
+  signupCloseAt DateTime     @map("signup_close_at") @db.Timestamptz(6)
+  reservationId String?      @unique @map("reservation_id") @db.Uuid
+  capacity      Int
+  enrolledCount Int          @default(0) @map("enrolled_count")
+  version       Int          @default(0)
+  status        CourseStatus @default(draft)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt     DateTime?    @map("deleted_at") @db.Timestamptz(6)
+
+  lab         Lab          @relation(fields: [labId], references: [id])
+  reservation Reservation? @relation(fields: [reservationId], references: [id])
+  enrollments Enrollment[]
+
+  @@map("courses")
+}
+
+model Enrollment {
+  id        String           @id @default(uuid()) @db.Uuid
+  courseId  String           @map("course_id") @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  status    EnrollmentStatus
+  note      String?
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  course Course @relation(fields: [courseId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([courseId, userId])
+  @@map("enrollments")
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(6)
+}
+
+model IdempotencyKey {
+  userId       String           @map("user_id") @db.Uuid
+  clientToken  String           @map("client_token")
+  endpoint     String
+  requestHash  String           @map("request_hash")
+  state        IdempotencyState
+  statusCode   Int?             @map("status_code")
+  responseJson Json?            @map("response_json")
+  resourceType String?          @map("resource_type")
+  resourceId   String?          @map("resource_id") @db.Uuid
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@id([userId, clientToken])
+  @@map("idempotency_keys")
+}
+
+model ReconcileLease {
+  jobName    String   @id @map("job_name")
+  ownerId    String   @map("owner_id")
+  leaseUntil DateTime @map("lease_until") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("reconcile_leases")
+}
+
+model ReconcileRun {
+  id             String             @id @default(uuid()) @db.Uuid
+  jobName        String             @map("job_name")
+  status         ReconcileRunStatus
+  retryCount     Int                @default(0) @map("retry_count")
+  processedCount Int                @default(0) @map("processed_count")
+  lastError      String?            @map("last_error")
+  startedAt      DateTime           @default(now()) @map("started_at") @db.Timestamptz(6)
+  finishedAt     DateTime?          @map("finished_at") @db.Timestamptz(6)
+
+  @@index([jobName, startedAt])
+  @@map("reconcile_runs")
+}
+
+model Showcase {
+  id                String             @id @default(uuid()) @db.Uuid
+  title             String
+  summary           String?
+  /// 博客正文（纯文本，按空行分段）；与 blocks 二选一或同时使用
+  content           String?
+  /// 富文本正文（已白名单清洗的 HTML）；存在时详情页优先渲染它
+  bodyHtml          String?            @map("body_html")
+  /// 图文块：[{ type: "paragraph" | "image", text?, src?, caption? }]
+  blocks            Json               @default("[]") @db.JsonB
+  coverStorageKey   String?            @map("cover_storage_key")
+  /// V2.3 · 学生自助发布的成果归属人；历史成果（管理员创建）为 null
+  authorId          String?            @map("author_id") @db.Uuid
+  status            ShowcaseStatus     @default(pending_review)
+  visibility        ShowcaseVisibility @default(school_only)
+  containsMinors    Boolean            @default(false) @map("contains_minors")
+  consentStatus     ConsentStatus      @default(unverified) @map("consent_status")
+  consentVerifiedBy String?            @map("consent_verified_by") @db.Uuid
+  consentVerifiedAt DateTime?          @map("consent_verified_at") @db.Timestamptz(6)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt         DateTime?          @map("deleted_at") @db.Timestamptz(6)
+
+  media            MediaObject[]
+  deletionRequests ShowcaseDeletionRequest[]
+  author           User?               @relation("ShowcaseAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@map("showcases")
+}
+
+model MediaObject {
+  id           String             @id @default(uuid()) @db.Uuid
+  storageKey   String             @unique @map("storage_key")
+  detectedType String             @map("detected_type")
+  sizeBytes    Int                @map("size_bytes")
+  ownerId      String             @map("owner_id") @db.Uuid
+  visibility   ShowcaseVisibility @default(school_only)
+  showcaseId   String?            @map("showcase_id") @db.Uuid
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  owner    User      @relation(fields: [ownerId], references: [id])
+  showcase Showcase? @relation(fields: [showcaseId], references: [id])
+
+  @@map("media_objects")
+}
+
+model Notification {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  event        String
+  resourceType String    @map("resource_type")
+  resourceId   String    @map("resource_id") @db.Uuid
+  dedupeKey    String    @unique @map("dedupe_key")
+  title        String
+  body         String
+  readAt       DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// 待办型通知（*_pending）在业务单审核 / 撤回后置位；置位后不再进入通知流与未读数。
+  resolvedAt   DateTime? @map("resolved_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(6)
+}
+
+/// 师生意见反馈：教师 / 学生提交，实验员（管理员）接收、回复并流转状态。
+/// 提交人身份直接从登录态取，不接受前端传入，避免冒名。
+model Feedback {
+  id         String           @id @default(uuid()) @db.Uuid
+  userId     String           @map("user_id") @db.Uuid
+  category   FeedbackCategory @default(other)
+  title      String
+  content    String
+  /// 可选联系方式，便于线下回访；不填则只通过系统内回复
+  contact    String?
+  status     FeedbackStatus   @default(pending)
+  reply      String?
+  repliedBy  String?          @map("replied_by") @db.Uuid
+  repliedAt  DateTime?        @map("replied_at") @db.Timestamptz(6)
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user    User  @relation("FeedbackAuthor", fields: [userId], references: [id])
+  replier User? @relation("FeedbackReplier", fields: [repliedBy], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@map("feedbacks")
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(6)
+}
+
+model MigrationBatch {
+  id          String               @id @default(uuid()) @db.Uuid
+  kind        MigrationKind
+  status      MigrationBatchStatus @default(uploaded)
+  uploadedBy  String               @map("uploaded_by") @db.Uuid
+  reviewedBy  String?              @map("reviewed_by") @db.Uuid
+  reviewedAt  DateTime?            @map("reviewed_at") @db.Timestamptz(6)
+  committedAt DateTime?            @map("committed_at") @db.Timestamptz(6)
+  cutoverBy   String?              @map("cutover_by") @db.Uuid
+  cutoverAt   DateTime?            @map("cutover_at") @db.Timestamptz(6)
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  uploader User                  @relation("MigrationUploader", fields: [uploadedBy], references: [id])
+  reviewer User?                 @relation("MigrationReviewer", fields: [reviewedBy], references: [id])
+  cutover  User?                 @relation("MigrationCutover", fields: [cutoverBy], references: [id])
+  rows     MigrationStagingRow[]
+
+  @@map("migration_batches")
+}
+
+model MigrationStagingRow {
+  id               String                  @id @default(uuid()) @db.Uuid
+  batchId          String                  @map("batch_id") @db.Uuid
+  rowNo            Int                     @map("row_no")
+  payloadJson      Json                    @map("payload_json")
+  normalizedJson   Json?                   @map("normalized_json")
+  validationStatus StagingValidationStatus @default(pending) @map("validation_status")
+  errorCodes       String[]                @map("error_codes")
+  targetId         String?                 @map("target_id") @db.Uuid
+  createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  batch MigrationBatch @relation(fields: [batchId], references: [id])
+
+  @@unique([batchId, rowNo])
+  @@map("migration_staging_rows")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorId     String?  @map("actor_id") @db.Uuid
+  action      String
+  resource    String
+  resourceId  String?  @map("resource_id") @db.Uuid
+  payloadJson Json     @map("payload_json")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor User? @relation(fields: [actorId], references: [id])
+
+  @@index([createdAt])
+  @@index([resource, resourceId])
+  @@map("audit_logs")
+}
+
+model FeatureFlag {
+  key       String   @id
+  enabled   Boolean  @default(false)
+  rollouts  Json     @default("{}")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("feature_flags")
+}
+
+model ReservationPeriodSlot {
+  id            String   @id @default(uuid()) @db.Uuid
+  reservationId String   @map("reservation_id") @db.Uuid
+  groupId       String?  @map("group_id") @db.Uuid
+  labId         String   @map("lab_id") @db.Uuid
+  date          DateTime @db.Date
+  periodId      String   @map("period_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([reservationId])
+  @@map("reservation_period_slots")
+}
+
+/// 学生免审核白名单：班级 + 姓名精确匹配。名单由实验员批量导入，
+/// 学生自助注册时命中即直接开通并强制首次改密，不进审核队列。
+model StudentRoster {
+  id        String   @id @default(uuid()) @db.Uuid
+  className String   @map("class_name")
+  name      String
+  grade     String?
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([className, name])
+  @@map("student_rosters")
+}
+
+/// AI 助手配置：全局单行。API KEY 以密文存储，接口只回显尾号。
+/// 提供商与模型清单由后端内置预设给出，管理员只需填 KEY。
+model AiConfig {
+  id            String   @id @default(uuid()) @db.Uuid
+  provider      String
+  model         String
+  baseUrl       String   @map("base_url")
+  apiKeyCipher  String?  @map("api_key_cipher")
+  apiKeyHint    String?  @map("api_key_hint")
+  enabled       Boolean  @default(false)
+  systemPrompt  String?  @map("system_prompt")
+  welcome       String?
+  /// 首页预设问题，换行分隔，最多 8 条；空则由服务端返回默认问题
+  quickAsks     String?  @map("quick_asks")
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("ai_configs")
+}
+
+// ============================================================================
+// V2.0 科创成长证据平台。全部为独立新表，只用裸 UUID 关联 V1.0，
+// 不建 Prisma relation、不给 User 加反向字段，确保 V1.0 的查询行为完全不变。
+// ============================================================================
+
+model V2Project {
+  id              String    @id @default(uuid()) @db.Uuid
+  title           String    @db.VarChar(160)
+  ownerUserId     String    @map("owner_user_id") @db.Uuid
+  advisorUserId   String?   @map("advisor_user_id") @db.Uuid
+  className       String?   @map("class_name") @db.VarChar(64)
+  schoolYear      String    @map("school_year") @db.VarChar(16)
+  source          String    @default("new") @db.VarChar(16)
+  parentProjectId String?   @map("parent_project_id") @db.Uuid
+  status          String    @default("active") @db.VarChar(16)
+  summary         String?
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  @@index([ownerUserId, schoolYear])
+  @@index([className, schoolYear])
+  @@map("v2_projects")
+}
+
+model V2ProjectMember {
+  projectId     String   @map("project_id") @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  roleInProject String   @default("member") @map("role_in_project") @db.VarChar(16)
+  joinedAt      DateTime @default(now()) @map("joined_at") @db.Timestamptz(6)
+
+  @@id([projectId, userId])
+  @@map("v2_project_members")
+}
+
+model V2ExperimentRecord {
+  id             String    @id @default(uuid()) @db.Uuid
+  projectId      String    @map("project_id") @db.Uuid
+  versionNo      Int       @default(1) @map("version_no")
+  labId          String?   @map("lab_id") @db.Uuid
+  reservationId  String?   @map("reservation_id") @db.Uuid
+  question       String?
+  hypothesis     String?
+  plan           String?
+  failureNote    String?   @map("failure_note")
+  iterationNote  String?   @map("iteration_note")
+  reflection     String?
+  happenedAt     DateTime? @map("happened_at") @db.Date
+  createdBy      String    @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  @@unique([projectId, versionNo])
+  @@index([projectId, versionNo])
+  @@map("v2_experiment_records")
+}
+
+model V2Attachment {
+  id          String   @id @default(uuid()) @db.Uuid
+  recordId    String?  @map("record_id") @db.Uuid
+  projectId   String?  @map("project_id") @db.Uuid
+  storageKey  String   @map("storage_key") @db.VarChar(255)
+  fileName    String   @map("file_name") @db.VarChar(255)
+  mimeType    String?  @map("mime_type") @db.VarChar(120)
+  sizeBytes   BigInt?  @map("size_bytes")
+  versionNo   Int      @default(1) @map("version_no")
+  uploadedBy  String   @map("uploaded_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([recordId])
+  @@map("v2_attachments")
+}
+
+/// 量规版本：维度与四级锚点整体存 JSONB，改量规只新增版本，不动历史评分。
+model V2Rubric {
+  id             String    @id @default(uuid()) @db.Uuid
+  versionLabel   String    @unique @map("version_label") @db.VarChar(32)
+  frameworkNote  String?   @map("framework_note")
+  dimensions     Json      @db.JsonB
+  status         String    @default("published") @db.VarChar(16)
+  reviewedBy     String?   @map("reviewed_by") @db.Uuid
+  publishedAt    DateTime? @map("published_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("v2_rubrics")
+}
+
+model V2Assessment {
+  id              String   @id @default(uuid()) @db.Uuid
+  recordId        String?  @map("record_id") @db.Uuid
+  projectId       String?  @map("project_id") @db.Uuid
+  rubricId        String   @map("rubric_id") @db.Uuid
+  assessorId      String   @map("assessor_id") @db.Uuid
+  assessorRole    String   @map("assessor_role") @db.VarChar(16)
+  round           String   @db.VarChar(16)
+  schoolYear      String   @map("school_year") @db.VarChar(16)
+  dimensionScores Json     @map("dimension_scores") @db.JsonB
+  comment         String?
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([recordId, rubricId, assessorId, round])
+  @@index([assessorId, schoolYear, round])
+  @@map("v2_assessments")
+}
+
+/// 标准化量表前后测结果：只存结果，不含题目、不自动计分。
+model V2ScaleResult {
+  id              String    @id @default(uuid()) @db.Uuid
+  studentId       String    @map("student_id") @db.Uuid
+  schoolYear      String    @map("school_year") @db.VarChar(16)
+  round           String    @db.VarChar(16)
+  instrument      String    @db.VarChar(64)
+  dimensionScores Json      @map("dimension_scores") @db.JsonB
+  rawTotal        Float?    @map("raw_total")
+  administeredBy  String?   @map("administered_by") @db.Uuid
+  administeredAt  DateTime? @map("administered_at") @db.Date
+  note            String?
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([studentId, schoolYear, round])
+  @@map("v2_scale_results")
+}
+
+/// 老师录入的学校层汇总数据，独立于个体评价。
+model V2ActivityStat {
+  id                        String   @id @default(uuid()) @db.Uuid
+  schoolYear                String   @map("school_year") @db.VarChar(16)
+  term                      String   @db.VarChar(8)
+  className                 String?  @map("class_name") @db.VarChar(64)
+  experimentCount           Int      @default(0) @map("experiment_count")
+  studentParticipationCount Int      @default(0) @map("student_participation_count")
+  exhibitionCount           Int      @default(0) @map("exhibition_count")
+  scaleScoreSummary         Json?    @map("scale_score_summary") @db.JsonB
+  enteredBy                 String   @map("entered_by") @db.Uuid
+  createdAt                 DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("v2_activity_stats")
+}
+
+model V2CobuildPost {
+  id           String    @id @default(uuid()) @db.Uuid
+  postType     String    @map("post_type") @db.VarChar(24)
+  projectId    String?   @map("project_id") @db.Uuid
+  className    String    @map("class_name") @db.VarChar(64)
+  title        String    @db.VarChar(160)
+  body         String?
+  attachments  Json      @default("[]") @db.JsonB
+  authorId     String    @map("author_id") @db.Uuid
+  displayName  String    @map("display_name") @db.VarChar(64)
+  reviewStatus String    @default("pending") @map("review_status") @db.VarChar(16)
+  reviewedBy   String?   @map("reviewed_by") @db.Uuid
+  reviewedAt   DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  @@index([className, reviewStatus, createdAt])
+  @@map("v2_cobuild_posts")
+}
+
+/// 家长限时只读分享，不引入家长账号体系。
+model V2GrowthReportShare {
+  id          String    @id @default(uuid()) @db.Uuid
+  studentId   String    @map("student_id") @db.Uuid
+  schoolYear  String    @map("school_year") @db.VarChar(16)
+  tokenHash   String    @unique @map("token_hash") @db.VarChar(128)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  createdBy   String    @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  @@map("v2_growth_report_shares")
+}
+
+// ============================================================
+// V2.0 正式版 · 成长套件（灵感 1–7）
+// 对应迁移：0021_v2_growth_suite
+// ============================================================
+
+/// 实验会话：一次已批准的预约 = 一个会话，是成长证据链的载体。
+model V2Session {
+  id            String    @id @default(uuid()) @db.Uuid
+  reservationId String?   @map("reservation_id") @db.Uuid
+  projectId     String?   @map("project_id") @db.Uuid
+  studentId     String    @map("student_id") @db.Uuid
+  labId         String?   @map("lab_id") @db.Uuid
+  sessionDate   DateTime  @map("session_date") @db.Date
+  /// planned / in_progress / completed / archived / cancelled
+  status        String    @default("planned") @db.VarChar(16)
+  checkinToken  String?   @unique @map("checkin_token") @db.VarChar(32)
+  checkedInAt   DateTime? @map("checked_in_at") @db.Timestamptz(6)
+  completedAt   DateTime? @map("completed_at") @db.Timestamptz(6)
+  closedBy      String?   @map("closed_by") @db.Uuid
+  conclusion    String?
+  note          String?
+  /// V2.2 现场证据：签到备注、图片 key 数组、是否由弱网补传合并
+  checkinNote   String?   @map("checkin_note")
+  checkinImages String[]  @default([]) @map("checkin_images")
+  offlineMerged Boolean   @default(false) @map("offline_merged")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  evidence V2SessionEvidence[]
+
+  @@index([studentId, sessionDate])
+  @@index([status, sessionDate])
+  @@map("v2_sessions")
+}
+
+/// 会话证据：随手记 / 实验档案 / 附件 / 评价挂到会话上，形成证据链。
+model V2SessionEvidence {
+  id           String   @id @default(uuid()) @db.Uuid
+  sessionId    String   @map("session_id") @db.Uuid
+  evidenceType String   @map("evidence_type") @db.VarChar(16)
+  refId        String?  @map("ref_id") @db.Uuid
+  title        String?  @db.VarChar(200)
+  note         String?
+  createdBy    String?  @map("created_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  session V2Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+  @@index([evidenceType, refId])
+  @@map("v2_session_evidence")
+}
+
+/// 学期快照：只跟自己比，不给总分不排名。
+model V2Snapshot {
+  id            String   @id @default(uuid()) @db.Uuid
+  studentId     String   @map("student_id") @db.Uuid
+  schoolYear    String   @map("school_year") @db.VarChar(16)
+  term          String   @default("上") @db.VarChar(8)
+  dimensions    Json     @default("[]") @db.JsonB
+  projects      Int      @default(0)
+  records       Int      @default(0)
+  scales        Int      @default(0)
+  contributions Int      @default(0)
+  reflections   Int      @default(0)
+  snapshotAt    DateTime @default(now()) @map("snapshot_at") @db.Timestamptz(6)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([studentId, schoolYear, term])
+  @@map("v2_snapshots")
+}
+
+/// 实验室设备台账（数字孪生）。
+model V2LabEquipment {
+  id          String   @id @default(uuid()) @db.Uuid
+  labId       String   @map("lab_id") @db.Uuid
+  name        String   @db.VarChar(120)
+  model       String?  @db.VarChar(80)
+  quantity    Int      @default(1)
+  category    String   @default("general") @db.VarChar(32)
+  hazardLevel String   @default("none") @map("hazard_level") @db.VarChar(16)
+  status      String   @default("available") @db.VarChar(16)
+  note        String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([labId, status])
+  @@map("v2_lab_equipment")
+}
+
+/// 耗材 / 危化品领用归还台账。
+model V2ConsumableLog {
+  id          String    @id @default(uuid()) @db.Uuid
+  labId       String?   @map("lab_id") @db.Uuid
+  studentId   String?   @map("student_id") @db.Uuid
+  sessionId   String?   @map("session_id") @db.Uuid
+  name        String    @db.VarChar(120)
+  quantity    Decimal   @default(0) @db.Decimal(12, 3)
+  unit        String    @default("份") @db.VarChar(24)
+  action      String    @default("take") @db.VarChar(16)
+  isHazardous Boolean  @default(false) @map("is_hazardous")
+  returnedAt  DateTime? @map("returned_at") @db.Timestamptz(6)
+  operatorId  String?   @map("operator_id") @db.Uuid
+  note        String?
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([labId, createdAt])
+  @@index([isHazardous, returnedAt])
+  @@map("v2_consumable_logs")
+}
+
+/// 安全须知签收记录。
+model V2SafetyAck {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  labId      String   @map("lab_id") @db.Uuid
+  version    String   @default("v1") @db.VarChar(32)
+  contentMd  String   @map("content_md")
+  ackedAt    DateTime @default(now()) @map("acked_at") @db.Timestamptz(6)
+
+  @@unique([userId, labId, version])
+  @@map("v2_safety_acks")
+}
+
+/// V2.4 · 实验前安全检查项定义：按实验室危险标签自动生成，管理员可增删。
+/// item_key 是稳定标识（改展示文案不影响历史确认记录）。
+model V2SafetyCheckItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  labId     String   @map("lab_id") @db.Uuid
+  itemKey   String   @map("item_key") @db.VarChar(64)
+  label     String   @db.VarChar(160)
+  hint      String?  @db.VarChar(500)
+  hazard    String   @default("baseline") @db.VarChar(32)
+  /// 阻断项：未确认时不允许把会话推进到归档
+  blocking  Boolean  @default(true)
+  sortNo    Int      @default(0) @map("sort_no")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([labId, itemKey])
+  @@index([labId, active])
+  @@map("v2_safety_check_items")
+}
+
+/// V2.4 · 实验会话的安全检查逐项确认记录。
+/// label_snapshot 存确认当时的文案，避免后来改文案导致历史记录读起来不对。
+model V2SafetyCheck {
+  id             String    @id @default(uuid()) @db.Uuid
+  sessionId      String    @map("session_id") @db.Uuid
+  itemKey        String    @map("item_key") @db.VarChar(64)
+  labelSnapshot  String    @map("label_snapshot") @db.VarChar(160)
+  blocking       Boolean   @default(true)
+  checked        Boolean   @default(false)
+  note           String?   @db.VarChar(500)
+  checkedBy      String?   @map("checked_by") @db.Uuid
+  checkedAt      DateTime? @map("checked_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([sessionId, itemKey])
+  @@index([sessionId, checked])
+  @@map("v2_safety_checks")
+}
+
+/// V2.4 · 失败与试错档案：把「这次没成功 + 原因分析 + 怎么改」结构化。
+/// 失败往往比成功更有价值，但此前只是一段自由文本，无法汇总也无法呈现迭代过程。
+model V2FailureCase {
+  id          String    @id @default(uuid()) @db.Uuid
+  projectId   String    @map("project_id") @db.Uuid
+  studentId   String    @map("student_id") @db.Uuid
+  recordId    String?   @map("record_id") @db.Uuid
+  versionNo   Int       @default(1) @map("version_no")
+  attemptNo   Int       @default(1) @map("attempt_no")
+  /// 失败原因分类：operation/reagent/equipment/timing/variable/measurement/safety/design/other
+  category    String    @default("other") @db.VarChar(32)
+  symptom     String    @db.VarChar(2000)
+  cause       String?   @db.VarChar(4000)
+  change      String?   @db.VarChar(4000)
+  /// open 未解决 / resolved 已解决
+  status      String    @default("open") @db.VarChar(16)
+  occurredOn  DateTime? @map("occurred_on") @db.Date
+  resolvedAt  DateTime? @map("resolved_at") @db.Timestamptz(6)
+  createdBy   String?   @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  @@index([studentId, occurredOn])
+  @@index([projectId, attemptNo])
+  @@index([category, status])
+  @@index([status, createdAt])
+  @@map("v2_failure_cases")
+}
+
+/// 课题流程节点：选题 → 开题 → 中期 → 结题。
+model V2ProjectStage {
+  id           String    @id @default(uuid()) @db.Uuid
+  projectId    String    @map("project_id") @db.Uuid
+  stageKey     String    @map("stage_key") @db.VarChar(24)
+  stageNo      Int       @default(1) @map("stage_no")
+  title        String    @db.VarChar(160)
+  requirement  String?
+  status       String    @default("todo") @db.VarChar(16)
+  dueDate      DateTime? @map("due_date") @db.Date
+  reviewerId   String?   @map("reviewer_id") @db.Uuid
+  reviewNote   String?   @map("review_note")
+  submittedAt  DateTime? @map("submitted_at") @db.Timestamptz(6)
+  reviewedAt   DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([projectId, stageKey, stageNo])
+  @@map("v2_project_stages")
+}
+
+/// 课题阶段模板：新建课题时自动铺节点。
+model V2StageTemplate {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @db.VarChar(64)
+  stageKey    String   @map("stage_key") @db.VarChar(24)
+  title       String   @db.VarChar(160)
+  requirement String?
+  sortNo      Int      @default(0) @map("sort_no")
+  isDefault   Boolean  @default(false) @map("is_default")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("v2_stage_templates")
+}
+
+/// 评语库：教师沉淀常用评语。
+model V2CommentLibrary {
+  id         String   @id @default(uuid()) @db.Uuid
+  category   String   @default("general") @db.VarChar(32)
+  content    String
+  dimension  String?  @db.VarChar(32)
+  useCount   Int      @default(0) @map("use_count")
+  authorId   String?  @map("author_id") @db.Uuid
+  authorName String?  @map("author_name") @db.VarChar(64)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([category, useCount])
+  @@map("v2_comment_library")
+}
+
+/// 教师共建的自建评分量规。
+model V2CustomRubric {
+  id            String    @id @default(uuid()) @db.Uuid
+  name          String    @db.VarChar(80)
+  versionLabel  String    @map("version_label") @db.VarChar(32)
+  frameworkNote String?   @map("framework_note")
+  dimensions    Json      @default("[]") @db.JsonB
+  status        String    @default("draft") @db.VarChar(16)
+  authorId      String?   @map("author_id") @db.Uuid
+  authorName    String?   @map("author_name") @db.VarChar(64)
+  reviewedBy    String?   @map("reviewed_by") @db.Uuid
+  reviewedAt    DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([versionLabel])
+  @@map("v2_custom_rubrics")
+}
+
+/// V2.4 · 未成年人授权记录。
+/// 授权挂在「学生」上而不是「某条成果」上 —— 家长撤回的是这个孩子的授权，
+/// 系统据此自动下架该学生名下所有已公开内容。
+model V2ConsentRecord {
+  id                String    @id @default(uuid()) @db.Uuid
+  studentId         String    @map("student_id") @db.Uuid
+  schoolYear        String    @default("") @map("school_year") @db.VarChar(16)
+  guardianName      String    @map("guardian_name") @db.VarChar(80)
+  guardianRelation  String    @default("parent") @map("guardian_relation") @db.VarChar(24)
+  guardianContact   String?   @map("guardian_contact") @db.VarChar(120)
+  /// 授权范围：school 校内展示 / public 可对外公开 / photo 含照片影像
+  scope             String    @default("school") @db.VarChar(120)
+  /// pending / signed / verified / rejected / expired / revoked
+  status            String    @default("pending") @db.VarChar(16)
+  /// 电子签署留痕
+  signatureText     String?   @map("signature_text") @db.VarChar(2000)
+  signedAt          DateTime? @map("signed_at") @db.Timestamptz(6)
+  signedBy          String?   @map("signed_by") @db.VarChar(80)
+  /// 家长免账号操作入口（签署 / 撤回）。家长没有账号，靠这条一次性链接。
+  accessToken      String?   @unique @map("access_token") @db.VarChar(48)
+  verifiedBy        String?   @map("verified_by") @db.Uuid
+  verifiedAt        DateTime? @map("verified_at") @db.Timestamptz(6)
+  verifyNote        String?   @map("verify_note") @db.VarChar(1000)
+  validFrom         DateTime? @map("valid_from") @db.Timestamptz(6)
+  expiresAt         DateTime? @map("expires_at") @db.Timestamptz(6)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokeReason      String?   @map("revoke_reason") @db.VarChar(1000)
+  revokedBy         String?   @map("revoked_by") @db.Uuid
+  note              String?   @db.VarChar(1000)
+  createdBy         String?   @map("created_by") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  @@index([studentId, createdAt])
+  @@index([status, createdAt])
+  @@index([expiresAt])
+  @@map("v2_consent_records")
+}
+
+/// V2.4 · 授权事件流水。撤回后主表状态会被改写，但历史不能丢。
+model V2ConsentEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  consentId  String   @map("consent_id") @db.Uuid
+  studentId  String   @map("student_id") @db.Uuid
+  /// created / signed / verified / rejected / expired / revoked / reminder_sent / content_hidden
+  event      String   @db.VarChar(24)
+  detail     String?  @db.VarChar(1000)
+  actorId    String?  @map("actor_id") @db.Uuid
+  actorName  String?  @map("actor_name") @db.VarChar(80)
+  payload    Json     @default("{}") @db.JsonB
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([consentId, createdAt])
+  @@index([studentId, createdAt])
+  @@index([event, createdAt])
+  @@map("v2_consent_events")
+}
+
+/// 家长学期简报订阅（无需账号）。
+model V2DigestSubscription {
+  id             String    @id @default(uuid()) @db.Uuid
+  studentId      String    @map("student_id") @db.Uuid
+  schoolYear     String    @map("school_year") @db.VarChar(16)
+  term           String    @default("上") @db.VarChar(8)
+  token          String    @unique @db.VarChar(48)
+  channel        String    @default("link") @db.VarChar(16)
+  enabled        Boolean   @default(true)
+  /// 家长链接有效期；为空表示长期有效
+  expiresAt      DateTime? @map("expires_at") @db.Timestamptz(6)
+  /// 停用原因；停用不删除链接，便于恢复
+  disabledReason String?   @map("disabled_reason") @db.VarChar(200)
+  lastViewedAt   DateTime? @map("last_viewed_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([studentId, schoolYear, term])
+  @@map("v2_digest_subscriptions")
+}
+
+/// V2.4 #7 · 家长可见性配置（哪些内容不给家长看）
+model V2DigestVisibility {
+  id        String   @id @default(uuid()) @db.Uuid
+  studentId String   @map("student_id") @db.Uuid
+  /// projects / records / contributions / failures / scales / assessments / report
+  scope     String   @db.VarChar(24)
+  visible   Boolean  @default(true)
+  note      String?  @db.VarChar(300)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([studentId, scope])
+  @@map("v2_digest_visibility")
+}
+
+/// V2.4 #7 · 家长回执
+model V2ParentFeedback {
+  id             String    @id @default(uuid()) @db.Uuid
+  studentId      String    @map("student_id") @db.Uuid
+  subscriptionId String?   @map("subscription_id") @db.Uuid
+  /// ack 看过 / praise 表扬 / concern 有疑问 / suggest 建议
+  kind           String    @default("ack") @db.VarChar(16)
+  content        String    @db.VarChar(1000)
+  readAt         DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  @@index([studentId, createdAt])
+  @@map("v2_parent_feedback")
+}
+
+/// V2.4 #8 · 实验室平面图：一层楼一张底图。
+model V2LabFloorPlan {
+  id        String    @id @default(uuid()) @db.Uuid
+  building  String    @db.VarChar(32)
+  title     String    @default("") @db.VarChar(64)
+  /// 底图网格列数
+  cols      Int       @default(4)
+  note      String?   @db.VarChar(300)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  cells V2LabFloorCell[]
+
+  @@index([building])
+  @@map("v2_lab_floor_plans")
+}
+
+/// 平面图格子：一间实验室 = 一个格子。
+model V2LabFloorCell {
+  id        String    @id @default(uuid()) @db.Uuid
+  planId    String    @map("plan_id") @db.Uuid
+  labId     String    @map("lab_id") @db.Uuid
+  x         Int       @default(0)
+  y         Int       @default(0)
+  w         Int       @default(1)
+  h         Int       @default(1)
+  label     String?   @db.VarChar(64)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  plan V2LabFloorPlan @relation(fields: [planId], references: [id])
+
+  @@index([planId])
+  @@index([labId])
+  @@map("v2_lab_floor_cells")
+}
+
+/// 实验室占用快照：定期落一份，便于回看「当时谁在用」。
+model V2LabOccupancySnapshot {
+  id        String   @id @default(uuid()) @db.Uuid
+  planId    String   @map("plan_id") @db.Uuid
+  labId     String   @map("lab_id") @db.Uuid
+  takenAt   DateTime @default(now()) @map("taken_at") @db.Timestamptz(6)
+  /// idle 空闲 / busy 使用中 / pending 待审核 / upcoming 即将使用 / closed 未开放 / maintenance 维护中
+  state     String   @default("idle") @db.VarChar(16)
+  occupancy Int      @default(0)
+  detail    Json     @default("{}") @db.JsonB
+
+  @@index([planId, takenAt])
+  @@map("v2_lab_occupancy_snapshots")
+}
+
+/// 成果展示的证据链。
+model V2ShowcaseEvidence {
+  id            String   @id @default(uuid()) @db.Uuid
+  showcaseId    String   @map("showcase_id") @db.Uuid
+  evidenceType  String   @map("evidence_type") @db.VarChar(16)
+  refId         String?  @map("ref_id") @db.Uuid
+  title         String?  @db.VarChar(200)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([showcaseId])
+  @@map("v2_showcase_evidence")
+}
+
+/// 学年归档：冻结后该学年只读。
+model V2SchoolYearArchive {
+  id         String    @id @default(uuid()) @db.Uuid
+  schoolYear String    @map("school_year") @db.VarChar(16)
+  status     String    @default("draft") @db.VarChar(16)
+  frozenAt   DateTime? @map("frozen_at") @db.Timestamptz(6)
+  frozenBy   String?   @map("frozen_by") @db.Uuid
+  stats      Json      @default("{}") @db.JsonB
+  note       String?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([schoolYear])
+  @@map("v2_school_year_archives")
+}
+
+/// 成长档案导出记录（可追溯）。
+model V2GrowthExport {
+  id            String   @id @default(uuid()) @db.Uuid
+  studentId     String?  @map("student_id") @db.Uuid
+  schoolYear    String   @map("school_year") @db.VarChar(16)
+  format        String   @default("json") @db.VarChar(16)
+  operatorId    String?  @map("operator_id") @db.Uuid
+  operatorName  String?  @map("operator_name") @db.VarChar(64)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([studentId, createdAt])
+  @@map("v2_growth_exports")
+}
+
+
+/// 邮箱验证码：绑定邮箱前先发 6 位码，验证通过才算归属确认。
+model EmailVerification {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  email       String    @db.VarChar(160)
+  codeHash    String    @map("code_hash") @db.VarChar(128)
+  purpose     String    @default("bind") @db.VarChar(32)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt  DateTime? @map("consumed_at") @db.Timestamptz(6)
+  attempts    Int       @default(0)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
+  @@map("email_verifications")
+}
+
+/// 邮件投递留痕：每封邮件一行，失败可查可重试。
+model EmailDelivery {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String?   @map("user_id") @db.Uuid
+  recipient     String    @db.VarChar(160)
+  subject       String    @db.VarChar(300)
+  template      String    @db.VarChar(64)
+  event         String    @db.VarChar(64)
+  resourceType  String?   @map("resource_type") @db.VarChar(64)
+  resourceId    String?   @map("resource_id") @db.Uuid
+  status        String    @default("sent") @db.VarChar(16)
+  error         String?
+  providerMsgId String?   @map("provider_msg_id") @db.VarChar(200)
+  attempts      Int       @default(1)
+  sentAt        DateTime  @default(now()) @map("sent_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([userId, sentAt])
+  @@index([event, sentAt])
+  @@index([status, sentAt])
+  @@map("email_deliveries")
+}
+
+// ============================================================================
+// V2.2 · 实验器材 / 回收站 / 成果删除申请（对应迁移 0028）
+// ============================================================================
+
+/// 器材主数据（全局定义，不属于某一间实验室）。
+/// hazardTags 取值：dangerous/fire/electricity/ppe/precursor/teacher_required
+model V2Equipment {
+  id         String    @id @default(uuid()) @db.Uuid
+  code       String?   @db.VarChar(64)
+  name       String    @db.VarChar(120)
+  model      String?   @db.VarChar(80)
+  category   String    @default("general") @db.VarChar(32)
+  hazardTags String[]  @default([]) @map("hazard_tags")
+  note       String?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  labs    V2EquipmentLab[]
+  uses    V2RequestEquipment[]
+  loans   V2EquipmentLoan[]
+
+  @@map("v2_equipment")
+}
+
+/// 器材 × 实验室：同一器材可挂多间，每间单独记数量与状态。
+model V2EquipmentLab {
+  id          String    @id @default(uuid()) @db.Uuid
+  equipmentId String    @map("equipment_id") @db.Uuid
+  labId       String    @map("lab_id") @db.Uuid
+  quantity    Int       @default(1)
+  status      String    @default("available") @db.VarChar(16)
+  /// V2.4 · 库存告警阈值：可用数量低于此值时提醒管理员补充（0 = 不提醒）
+  stockThreshold Int    @default(0) @map("stock_threshold")
+  /// V2.4 · 累计损坏数量（归还时登记的损耗会累加到这里）
+  damagedCount Int       @default(0) @map("damaged_count")
+  /// V2.4 · 累计缺失数量（借出未归还且已判定丢失）
+  missingCount Int       @default(0) @map("missing_count")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  equipment V2Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  lab       Lab         @relation(fields: [labId], references: [id], onDelete: Cascade)
+
+  @@index([labId])
+  @@map("v2_equipment_lab")
+}
+
+/// V2.4 · 器材领用单：借用 → 归还，归还时登记完好 / 损坏 / 缺失。
+/// 借出量会占用实验室的可用数量，归还时才释放。
+model V2EquipmentLoan {
+  id              String    @id @default(uuid()) @db.Uuid
+  equipmentId     String    @map("equipment_id") @db.Uuid
+  equipmentLabId  String?   @map("equipment_lab_id") @db.Uuid
+  labId           String    @map("lab_id") @db.Uuid
+  sessionId       String?   @map("session_id") @db.Uuid
+  borrowerId      String    @map("borrower_id") @db.Uuid
+  quantity        Int       @default(1)
+  unit            String    @default("件") @db.VarChar(24)
+  nameSnapshot    String    @map("name_snapshot") @db.VarChar(120)
+  /// borrowed / returned / lost
+  status          String    @default("borrowed") @db.VarChar(16)
+  /// intact 完好 / damaged 损坏 / missing 缺失
+  condition       String?   @db.VarChar(16)
+  returnedQty     Int?      @map("returned_qty")
+  returnedBy      String?   @map("returned_by") @db.Uuid
+  returnedAt      DateTime? @map("returned_at") @db.Timestamptz(6)
+  note            String?   @db.VarChar(1000)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  equipment V2Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  lab       Lab         @relation(fields: [labId], references: [id], onDelete: Cascade)
+  borrower  User        @relation(fields: [borrowerId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([labId, createdAt])
+  @@index([borrowerId, createdAt])
+  @@index([equipmentId, status])
+  @@map("v2_equipment_loans")
+}
+
+/// 申请单器材明细：每选中一件写一行，带名称与危险标签快照，支撑可溯源使用率。
+model V2RequestEquipment {
+  id                  String    @id @default(uuid()) @db.Uuid
+  requestType         String    @default("experiment_request") @map("request_type") @db.VarChar(24)
+  requestId           String    @map("request_id") @db.Uuid
+  labId               String?   @map("lab_id") @db.Uuid
+  equipmentId         String?   @map("equipment_id") @db.Uuid
+  equipmentLabId      String?   @map("equipment_lab_id") @db.Uuid
+  nameSnapshot        String    @map("name_snapshot") @db.VarChar(120)
+  hazardTagsSnapshot  String[]  @default([]) @map("hazard_tags_snapshot")
+  quantity            Int       @default(1)
+  studentId           String?   @map("student_id") @db.Uuid
+  sessionDate         DateTime? @map("session_date") @db.Date
+  periodLabel         String?   @map("period_label") @db.VarChar(120)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  equipment V2Equipment? @relation(fields: [equipmentId], references: [id])
+
+  @@index([equipmentId, createdAt])
+  @@index([labId, createdAt])
+  @@index([requestType, requestId])
+  @@map("v2_request_equipment")
+}
+
+/// 统一回收站：删除前整行快照，恢复时按 module 回填。
+model V2RecycleBin {
+  id          String    @id @default(uuid()) @db.Uuid
+  module      String    @db.VarChar(32)
+  resourceId  String    @map("resource_id") @db.Uuid
+  title       String?   @db.VarChar(200)
+  payload     Json      @default("{}") @db.JsonB
+  actorId     String?   @map("actor_id") @db.Uuid
+  actorName   String?   @map("actor_name") @db.VarChar(64)
+  deletedAt   DateTime  @default(now()) @map("deleted_at") @db.Timestamptz(6)
+  restoredAt  DateTime? @map("restored_at") @db.Timestamptz(6)
+  restoredBy  String?   @map("restored_by") @db.Uuid
+
+  @@index([module, deletedAt])
+  @@index([module, resourceId])
+  @@map("v2_recycle_bin")
+}
+
+/// 成果删除申请：学生提交、老师/实验员/管理员任一审核通过后真正删除。
+model ShowcaseDeletionRequest {
+  id          String    @id @default(uuid()) @db.Uuid
+  showcaseId  String    @map("showcase_id") @db.Uuid
+  requesterId String    @map("requester_id") @db.Uuid
+  reason      String?   @db.VarChar(1000)
+  status      String    @default("pending") @db.VarChar(16)
+  reviewedBy  String?   @map("reviewed_by") @db.Uuid
+  reviewedAt  DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  reviewNote  String?   @map("review_note") @db.VarChar(1000)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  showcase  Showcase @relation(fields: [showcaseId], references: [id], onDelete: Cascade)
+  requester User     @relation("DeletionRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@map("showcase_deletion_requests")
+}
+
+/// V2.2 · 工作台教程文案（G 组 N1）
+/// scope=panel 时 key 是面板 tab；scope=role 时 key 是角色名。
+/// 编辑后落为 draft，管理员点「发布」才置 published，前台只读 published。
+model V2GuideContent {
+  id          String    @id @default(uuid()) @db.Uuid
+  scope       String    @db.VarChar(16)
+  key         String    @db.VarChar(64)
+  role        String    @default("all") @db.VarChar(16)
+  content     Json      @default("{}") @db.JsonB
+  status      String    @default("draft") @db.VarChar(16)
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  publishedAt DateTime? @map("published_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([scope, key, role])
+  @@index([status, scope])
+  @@map("v2_guide_contents")
+}
+
+/// V2.4 #6 · 课题申报书模板
+model V2ProposalTemplate {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @db.VarChar(80)
+  subject   String   @db.VarChar(32)
+  stage     String?  @db.VarChar(16)
+  summary   String?  @db.VarChar(500)
+  /// 字段定义：[{ key, label, type, required, placeholder, guide, min_len, max_len }]
+  fields    Json     @default("[]")
+  isDefault Boolean  @default(false) @map("is_default")
+  sortNo    Int      @default(0) @map("sort_no")
+  createdBy String?  @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  @@index([subject])
+  @@map("v2_proposal_templates")
+}
+
+/// V2.4 #6 · 课题申报书
+model V2Proposal {
+  id                  String    @id @default(uuid()) @db.Uuid
+  studentId           String    @map("student_id") @db.Uuid
+  templateId          String?   @map("template_id") @db.Uuid
+  projectId           String?   @map("project_id") @db.Uuid
+  title               String    @db.VarChar(160)
+  subject             String?   @db.VarChar(32)
+  answers             Json      @default("{}")
+  /// draft / submitted / approved / rejected / withdrawn
+  status              String    @default("draft") @db.VarChar(16)
+  advisorId           String?   @map("advisor_id") @db.Uuid
+  advisorRequestedAt  DateTime? @map("advisor_requested_at") @db.Timestamptz(6)
+  advisorDecidedAt    DateTime? @map("advisor_decided_at") @db.Timestamptz(6)
+  advisorNote         String?   @map("advisor_note") @db.VarChar(500)
+  submittedAt         DateTime? @map("submitted_at") @db.Timestamptz(6)
+  reviewedAt          DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  reviewedBy          String?   @map("reviewed_by") @db.Uuid
+  reviewNote          String?   @map("review_note") @db.VarChar(1000)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt           DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  @@index([studentId])
+  @@index([status])
+  @@map("v2_proposals")
+}
+
+/// V2.4 #6 · 导师档案
+model V2AdvisorProfile {
+  id         String    @id @default(uuid()) @db.Uuid
+  teacherId  String    @map("teacher_id") @db.Uuid
+  subject    String    @db.VarChar(32)
+  directions String?   @db.VarChar(300)
+  capacity   Int       @default(5)
+  active     Boolean   @default(true)
+  note       String?   @db.VarChar(500)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  @@index([teacherId])
+  @@index([subject])
+  @@map("v2_advisor_profiles")
+}
+
+/// V2.4 #6 · 跨班组队
+model V2Team {
+  id          String    @id @default(uuid()) @db.Uuid
+  name        String    @db.VarChar(120)
+  ownerId     String    @map("owner_id") @db.Uuid
+  projectId   String?   @map("project_id") @db.Uuid
+  /// forming / pending / approved / rejected / dissolved
+  status      String    @default("forming") @db.VarChar(16)
+  purpose     String?   @db.VarChar(500)
+  crossClass  Boolean?  @map("cross_class")
+  classNames  String?   @map("class_names") @db.VarChar(300)
+  approvedAt  DateTime? @map("approved_at") @db.Timestamptz(6)
+  approvedBy  String?   @map("approved_by") @db.Uuid
+  reviewNote  String?   @map("review_note") @db.VarChar(1000)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  @@index([ownerId])
+  @@index([status])
+  @@map("v2_teams")
+}
+
+/// V2.4 #6 · 组队成员
+model V2TeamMember {
+  id           String    @id @default(uuid()) @db.Uuid
+  teamId       String    @map("team_id") @db.Uuid
+  studentId    String    @map("student_id") @db.Uuid
+  roleInTeam   String    @default("member") @map("role_in_team") @db.VarChar(16)
+  /// applied / accepted / rejected
+  status       String    @default("applied") @db.VarChar(16)
+  className    String?   @map("class_name") @db.VarChar(64)
+  appliedAt    DateTime  @default(now()) @map("applied_at") @db.Timestamptz(6)
+  decidedAt    DateTime? @map("decided_at") @db.Timestamptz(6)
+  note         String?   @db.VarChar(500)
+
+  @@unique([teamId, studentId])
+  @@index([teamId])
+  @@index([studentId])
+  @@map("v2_team_members")
+}
+
+/// V2.4 #6 · 结题答辩包（内容快照）
+model V2DefensePackage {
+  id          String    @id @default(uuid()) @db.Uuid
+  projectId   String    @map("project_id") @db.Uuid
+  studentId   String    @map("student_id") @db.Uuid
+  title       String    @db.VarChar(160)
+  content     Json      @default("{}")
+  versionNo   Int       @default(1) @map("version_no")
+  generatedBy String?   @map("generated_by") @db.Uuid
+  generatedAt DateTime  @default(now()) @map("generated_at") @db.Timestamptz(6)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  @@index([projectId])
+  @@map("v2_defense_packages")
+}

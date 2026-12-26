@@ -1,0 +1,55 @@
+.switch {
+  display: flex;
+  margin: 24rpx 24rpx 0;
+  padding: 6rpx;
+  background: #e8eef3;
+  border-radius: 14rpx;
+}
+
+.switch-item {
+  flex: 1;
+  text-align: center;
+  padding: 16rpx 0;
+  font-size: 26rpx;
+  color: var(--muted);
+  border-radius: 10rpx;
+}
+
+.switch-on {
+  background: #fff;
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: 0 2rpx 8rpx rgba(22, 36, 58, 0.08);
+}
+
+.tip {
+  margin: 12rpx 0 8rpx;
+  line-height: 1.7;
+}
+
+.show-toggle {
+  margin-top: 12rpx;
+  color: var(--info);
+}
+
+.error-box {
+  margin: 24rpx 24rpx 0;
+  padding: 20rpx 24rpx;
+  border-radius: 14rpx;
+  background: #fde8dc;
+  color: #9a3412;
+  font-size: 26rpx;
+  line-height: 1.6;
+}
+
+.card .switch {
+  margin: 8rpx 0 12rpx;
+}
+
+.register-link {
+  margin: 20rpx 24rpx 0;
+  padding: 18rpx 0;
+  text-align: center;
+  color: var(--accent);
+  font-size: 28rpx;
+}

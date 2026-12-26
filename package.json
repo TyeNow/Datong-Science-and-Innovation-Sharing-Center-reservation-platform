@@ -1,0 +1,37 @@
+{
+  "name": "datong-kechuang-platform",
+  "private": true,
+  "version": "1.0.0",
+  "description": "成都二十中高中科创共享中心预约平台（三端 Web + 教室一体机）",
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=24.22.0 <25"
+  },
+  "scripts": {
+    "dev:api": "npm --workspace apps/api run start:dev",
+    "dev:web": "npm --workspace apps/web run dev",
+    "build": "npm --workspace apps/api run build && npm --workspace apps/web run build",
+    "test": "npm --workspace apps/api run test:unit && npm --workspace apps/web run test",
+    "lint": "npm --workspace apps/api run lint && npm --workspace apps/web run lint",
+    "prisma:generate": "npm --workspace apps/api run prisma:generate",
+    "db:migrate": "npm --workspace apps/api run prisma:migrate",
+    "audit": "npm audit --omit=dev --audit-level=high",
+    "audit:fix": "npm audit fix --omit=dev"
+  },
+  "//overrides": "V2.0 正式版安全加固：强制整棵依赖树使用已修复版本，堵住嵌套依赖里的漏洞（multer DoS / lodash 代码注入 / deepmerge 栈耗尽）。",
+  "overrides": {
+    "multer": "^2.5.0",
+    "lodash": "^4.18.1",
+    "deepmerge-ts": "^8.0.0",
+    "uuid": "^11.1.1",
+    "eslint": {
+      "ajv": "^6.12.6"
+    },
+    "@eslint/eslintrc": {
+      "ajv": "^6.12.6"
+    }
+  }
+}

@@ -1,0 +1,52 @@
+import "reflect-metadata";
+import { ValidationPipe } from "@nestjs/common";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+import { corsOrigins } from "./common/config/env";
+import { assertProductionSecrets } from "./common/config/secrets";
+import { Errors } from "./common/errors/app-error";
+
+async function bootstrap() {
+  // 生产密钥强校验放在最前面：密钥不合格就不该有任何请求被处理。
+  const isProd = assertProductionSecrets();
+
+  const app = await NestFactory.create(AppModule, { cors: false });
+  app.setGlobalPrefix("api/v1");
+  app.enableCors({
+    origin: corsOrigins(),
+    methods: ["GET", "POST", "PATCH", "DELETE", "PUT", "OPTIONS"],
+    allowedHeaders: [
+      "Content-Type",
+      "Authorization",
+      "X-Kiosk-Session",
+      // CSRF 双提交令牌：写操作必须带
+      "X-CSRF-Token",
+      // V2.4 全局幂等键（#127-4）
+      "Idempotency-Key",
+    ],
+    credentials: true,
+    maxAge: 86400,
+  });
+  app.useGlobalPipes(
+    new ValidationPipe({
+      // V2.2（I 组）：全局不再因「多传了字段」直接 400。
+      // whitelist: true 仍会把未声明字段从 DTO 里剥离，不会写进库；
+      // 关掉 forbidNonWhitelisted 只是把「参数校验失败」换成「静默忽略多余字段」，
+      // 避免表单里残留的旧字段（比如身份切换后留下的空串）把整个请求打回。
+      whitelist: true,
+      forbidNonWhitelisted: false,
+      transform: true,
+      transformOptions: { enableImplicitConversion: true },
+      exceptionFactory: (errors) => {
+        const fields = errors.map((e) => e.property);
+        return Errors.validation("参数校验失败", { fields });
+      },
+    }),
+  );
+  const port = Number(process.env.PORT || 3000);
+  await app.listen(port);
+  // 启动日志不打印密钥，只标记模式，便于排查"是不是忘了配密钥"。
+  console.log(`[kechuang-api] 已启动 · ${isProd ? "生产模式（密钥已校验）" : "开发模式"} · 端口 ${port}`);
+}
+
+void bootstrap();

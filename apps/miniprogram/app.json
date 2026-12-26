@@ -1,0 +1,48 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/login/login",
+    "pages/register/register",
+    "pages/ai/ai",
+    "pages/showcase-detail/showcase-detail",
+    "pages/courses/courses",
+    "pages/course-detail/course-detail",
+    "pages/booking/booking",
+    "pages/requests/requests",
+    "pages/request-new/request-new",
+    "pages/request-detail/request-detail",
+    "pages/notifications/notifications",
+    "pages/me/me",
+    "pages/v2-home/v2-home",
+    "pages/v2-quick/v2-quick",
+    "pages/v2-projects/v2-projects",
+    "pages/v2-project/v2-project",
+    "pages/v2-cobuild/v2-cobuild",
+    "pages/v2-report/v2-report",
+    "pages/v2-data/v2-data"
+  ],
+  "window": {
+    "navigationBarBackgroundColor": "#01507C",
+    "navigationBarTitleText": "大同科创共享中心",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#F4F7FA",
+    "backgroundTextStyle": "dark",
+    "enablePullDownRefresh": false
+  },
+  "tabBar": {
+    "color": "#7A8494",
+    "selectedColor": "#184870",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/index/index", "text": "首页" },
+      { "pagePath": "pages/courses/courses", "text": "开放课" },
+      { "pagePath": "pages/requests/requests", "text": "实验" },
+      { "pagePath": "pages/me/me", "text": "我的" }
+    ]
+  },
+  "networkTimeout": { "request": 15000 },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

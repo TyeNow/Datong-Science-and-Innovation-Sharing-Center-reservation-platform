@@ -1,0 +1,4 @@
+.note {
+  margin-top: 12rpx;
+  line-height: 1.65;
+}

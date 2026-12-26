@@ -1,0 +1,92 @@
+<view class="page">
+  <view class="v2-hero">
+    <view class="v2-hero-eyebrow">CO-BUILD</view>
+    <view class="v2-hero-title">班级共建库</view>
+    <view class="v2-hero-sub">课题库、实验方案、失败笔记、知识库，只在本班可见；同校实名加昵称，发布需审核。</view>
+  </view>
+
+  <view class="v2-notice v2-notice-warn">失败笔记等内容仅校内可见、不对外。昵称对同学展示，教师与管理员可查看真实姓名。</view>
+
+  <view class="v2-block">
+    <view class="v2-field">
+      <text class="v2-label">分类</text>
+      <view class="v2-chips">
+        <view wx:for="{{typeOptions}}" wx:key="key" class="v2-chip {{typeKey === item.key ? 'v2-chip-on' : ''}}"
+          data-key="{{item.key}}" bindtap="pickType">{{item.label}}</view>
+      </view>
+    </view>
+    <view wx:if="{{canReview}}" class="v2-field">
+      <text class="v2-label">审核状态</text>
+      <view class="v2-chips">
+        <view wx:for="{{statusOptions}}" wx:key="key" class="v2-chip {{statusKey === item.key ? 'v2-chip-on' : ''}}"
+          data-key="{{item.key}}" bindtap="pickStatus">{{item.label}}</view>
+      </view>
+    </view>
+    <view class="v2-actions">
+      <button class="btn" bindtap="openCreate">发布共建</button>
+      <button class="btn btn-ghost" bindtap="load">刷新</button>
+    </view>
+  </view>
+
+  <view class="v2-section-title">共建内容（{{total}}）</view>
+  <view class="v2-block">
+    <view wx:if="{{loading}}"><empty-state loading="{{true}}" /></view>
+    <view wx:elif="{{items.length === 0}}">
+      <empty-state text="本班还没有共建内容，来写第一篇失败笔记吧" actionText="发布共建" bind:action="openCreate" />
+    </view>
+    <view wx:else>
+      <view wx:for="{{items}}" wx:key="id" class="v2-item">
+        <view class="v2-tags">
+          <text class="v2-tag">{{item.post_type_label}}</text>
+          <text class="v2-tag {{item.status_class}}">{{item.status_label}}</text>
+          <text class="v2-tag v2-tag-gray">{{item.class_name}}</text>
+        </view>
+        <text class="v2-item-title">{{item.title}}</text>
+        <text wx:if="{{item.body}}" class="v2-item-body">{{item.body}}</text>
+        <text class="v2-item-sub">{{item.display_name}} · {{item.created_text}}<text wx:if="{{item.real_name}}"> · 实名 {{item.real_name}}</text></text>
+        <view wx:if="{{item.can_review}}" class="v2-actions">
+          <button class="btn btn-ghost btn-sm" data-id="{{item.id}}" bindtap="reject">驳回</button>
+          <button class="btn btn-sm" data-id="{{item.id}}" bindtap="approve">通过</button>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{items.length > 0 && hasMore}}" class="v2-block" bindtap="loadMore">
+    <view class="meta" style="text-align:center">加载更多 ›</view>
+  </view>
+  <view class="safe-bottom"></view>
+
+  <view wx:if="{{showCreate}}" class="v2-mask" bindtap="closeCreate">
+    <view class="v2-sheet v2-sheet-tall" catchtap="noop">
+      <view class="card-title">发布共建</view>
+      <scroll-view scroll-y class="v2-sheet-scroll">
+        <view class="v2-form">
+          <view class="v2-field">
+            <text class="v2-label">类型</text>
+            <view class="v2-chips">
+              <view wx:for="{{postTypes}}" wx:key="key" class="v2-chip {{form.post_type === item.key ? 'v2-chip-on' : ''}}"
+                data-key="{{item.key}}" bindtap="pickPostType">{{item.label}}</view>
+            </view>
+          </view>
+          <view class="v2-field">
+            <text class="v2-label">标题 *</text>
+            <input class="input" maxlength="160" placeholder="一句话说清这条内容" value="{{form.title}}" bindinput="onTitle" />
+          </view>
+          <view class="v2-field">
+            <text class="v2-label">正文</text>
+            <textarea class="textarea" maxlength="8000" placeholder="选题背景 / 方案步骤 / 失败原因 / 原理要点" value="{{form.body}}" bindinput="onBody" />
+          </view>
+          <view class="v2-field">
+            <text class="v2-label">展示昵称</text>
+            <input class="input" maxlength="64" placeholder="留空用账号姓名" value="{{form.display_name}}" bindinput="onNick" />
+          </view>
+        </view>
+      </scroll-view>
+      <view class="v2-actions">
+        <button class="btn btn-ghost" bindtap="closeCreate">取消</button>
+        <button class="btn" disabled="{{saving}}" bindtap="create">{{saving ? '提交中…' : '提交'}}</button>
+      </view>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,28 @@
+<view class="page">
+  <view wx:if="{{loading}}" class="center"><empty-state loading="{{true}}" /></view>
+  <view wx:elif="{{error}}" class="center"><empty-state text="{{error}}" /></view>
+  <block wx:else>
+    <view class="article">
+      <view class="article-title">{{item.title}}</view>
+      <view class="article-meta">{{dateText}} · 成都市第二十中学校</view>
+      <image wx:if="{{cover}}" class="cover" src="{{cover}}" mode="widthFix" />
+
+      <rich-text wx:if="{{useRich}}" class="rich-body" nodes="{{richHtml}}" />
+
+      <block wx:else>
+        <view wx:for="{{paragraphs}}" wx:key="*this" class="para">{{item}}</view>
+        <block wx:for="{{blocks}}" wx:key="index" wx:for-item="b">
+          <view wx:if="{{b.type === 'heading'}}" class="heading">{{b.text}}</view>
+          <view wx:elif="{{b.type === 'paragraph'}}" class="para">{{b.text}}</view>
+          <view wx:elif="{{b.type === 'image'}}" class="figure">
+            <image src="{{b.src}}" mode="widthFix" lazy-load />
+            <view wx:if="{{b.caption}}" class="caption">{{b.caption}}</view>
+          </view>
+        </block>
+      </block>
+
+      <view class="article-end">— 完 —</view>
+    </view>
+  </block>
+  <view class="safe-bottom"></view>
+</view>

@@ -1,0 +1,7 @@
+// 项目内镜像配置：沙箱里访问 maven central 较慢，走腾讯云镜像加速。
+// 用法：gradle --init-script .gradle-init/mirrors.gradle <task>
+allprojects {
+    repositories {
+        maven { url 'https://mirrors.tencent.com/nexus/repository/maven-public/' }
+    }
+}

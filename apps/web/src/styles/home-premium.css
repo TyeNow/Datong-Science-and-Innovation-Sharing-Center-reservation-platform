@@ -1,0 +1,793 @@
+/* ==========================================================================
+   V2.4.37 · 对外首页高端化（仅首页作用域）
+   --------------------------------------------------------------------------
+   借鉴的设计元素（逐条对应，不做整站改造）：
+   · Vantora   —— 暗调沉浸首屏、胶囊按钮、超大细体主标题、右下 SCROLL 微标签、
+                  滚动后收紧的导航条、抽象几何线框装饰
+   · Möbius    —— 极致留白、超大字重与紧行高、极简小字导航、角落 mono 微标签、
+                  大面积纯色分区与序号化版式
+   · Delta     —— 深墨色沉浸底色带来的质感与明暗分段
+   · awwwards  —— 分节进入视口再揭示、stagger 入场、克制的缓动曲线
+                  （cubic-bezier(.16,1,.3,1)）、hover 微抬升
+   学校身份保留：主色仍是校徽深蓝 #184870 / 页头蓝 #01507C，只是把首屏从
+   「浅底 + 校门线稿」升级为「深墨蓝 + 光晕网格」，没有改成参考站的纯黑白。
+
+   硬约束（改动前请先读）：
+   1. 所有选择器以 `.pub` 开头，不触碰后台 / 登录 / 成果详情等任何其它页面。
+   2. 零额外网络请求：不加载外部字体、图片、脚本；装饰全部由 CSS 绘制，
+      并主动取消旧版首屏的 gate-faint.webp 水印请求。
+   3. 颜色集中在下方变量里定义，规则体内只用 var(--*)，与 design-tokens 约定一致。
+   4. 动效只在 `prefers-reduced-motion: no-preference` 下启用；降级时内容
+      100% 可见、零 transform。隐藏逻辑还必须由 JS 加 `is-reveal-ready` 才会生效。
+   5. `overflow-x: clip` 用于容纳 full-bleed 首屏；clip 不创建滚动容器，
+      因此不会破坏 `.pub-header` 的 position: sticky。
+   ========================================================================== */
+
+.pub {
+  /* 深墨蓝首屏色板 */
+  --ink: #071d31;
+  --ink-2: #0d3252;
+  --ink-3: #0a2942;
+  --ink-glass: rgba(7, 29, 49, 0.88);
+  --ink-fg: #f2f8fd;
+  --ink-muted: #b7cddd;
+  --ink-accent: #7fc4f2;
+  --ink-accent-2: #a8e0ff;
+  --ink-line: rgba(150, 200, 235, 0.16);
+  --ink-geo: rgba(127, 196, 242, 0.22);
+  /* 浅色内容区 */
+  --hair: #e3ebf2;
+  --hair-hover: #bcd8ec;
+  --hair-strong: #d3e2ee;
+  /* 布局 */
+  --stage-col: 1180px;
+  --pub-head-h: 84px;
+  --pub-focus: var(--accent);
+  overflow-x: clip;
+  background: var(--bg);
+}
+
+/* 深色区域内的焦点环反相，浅色区域沿用品牌蓝，保证两种底色上都看得见 */
+.pub-header,
+.pub-subnav,
+.pub-intro,
+.pub-footer {
+  --pub-focus: var(--ink-accent);
+}
+.pub :focus-visible {
+  outline: 2px solid var(--pub-focus);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+/* —— 跳转到正文：键盘用户第一个可聚焦元素 —— */
+.pub-skip {
+  position: absolute;
+  left: var(--space-3);
+  top: -64px;
+  z-index: 100;
+  padding: 10px var(--space-4);
+  background: var(--ink-fg);
+  color: var(--ink);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+.pub-skip:focus {
+  top: var(--space-3);
+}
+
+/* ==========================================================================
+   1. 顶栏：深色、吸顶、滚动收紧、顶部进度线、锚点导航
+   ========================================================================== */
+.pub-header {
+  display: flex;
+  align-items: center;
+  min-height: var(--pub-head-h);
+  padding: 0;
+  background: var(--ink);
+  color: var(--ink-fg);
+  border-bottom: 1px solid var(--ink-line);
+  box-shadow: none;
+  transition: min-height 280ms var(--ease-standard),
+    background-color 280ms var(--ease-standard),
+    box-shadow 280ms var(--ease-standard);
+}
+.pub-header.is-scrolled {
+  background: var(--ink-glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 10px 30px rgba(4, 18, 32, 0.24);
+}
+@media (min-width: 901px) {
+  .pub-header.is-scrolled {
+    min-height: 66px;
+  }
+}
+.pub-header-inner {
+  width: 100%;
+  max-width: var(--container-max);
+  margin: 0 auto;
+  padding-inline: var(--space-6);
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+/* 顶部 2px 进度线：scaleX 由 hook 写入，只改 transform 不触发 layout */
+.pub-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pub-progress-bar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--ink-accent), var(--ink-accent-2));
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+
+.pub-logo {
+  height: 40px;
+}
+.pub-brand-name {
+  color: var(--ink-fg);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+}
+.pub-brand-divider {
+  background: var(--ink-line);
+}
+.pub-user {
+  color: var(--ink-muted);
+}
+
+/* 桌面锚点导航：极简小字 + 下划线滑入（Möbius 的导航 / awwwards 的微交互） */
+.pub-nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(18px, 2.4vw, 36px);
+  margin-left: auto;
+  margin-right: clamp(8px, 1.8vw, 28px);
+}
+.pub-nav-link {
+  position: relative;
+  flex: none;
+  padding: 10px 2px;
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+  letter-spacing: 0.08em;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--motion-fast) ease;
+}
+.pub-nav-link::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 4px;
+  height: 1px;
+  background: var(--ink-accent);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform var(--motion-base) var(--ease-standard);
+}
+.pub-nav-link:hover,
+.pub-nav-link:focus-visible {
+  color: var(--ink-fg);
+}
+.pub-nav-link:hover::after,
+.pub-nav-link:focus-visible::after {
+  transform: scaleX(1);
+}
+
+/* 深色底上的按钮反相成浅色胶囊（Vantora 的 LEARN MORE 胶囊） */
+.pub-header .ant-btn-primary,
+.pub-intro-actions .ant-btn-primary {
+  background: var(--ink-fg);
+  border-color: var(--ink-fg);
+  color: var(--ink);
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+}
+.pub-header .ant-btn-primary:hover,
+.pub-intro-actions .ant-btn-primary:hover {
+  background: var(--ink-accent-2);
+  border-color: var(--ink-accent-2);
+  color: var(--ink);
+}
+.pub-header .ant-btn-primary {
+  padding-inline: 22px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
+}
+
+/* 移动端副导航：横向可滑动，跟随顶栏吸顶 */
+.pub-subnav {
+  display: none;
+  position: sticky;
+  top: var(--pub-head-h);
+  z-index: 19;
+  gap: var(--space-5);
+  padding: 9px var(--space-4);
+  background: var(--ink);
+  border-bottom: 1px solid var(--ink-line);
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.pub-subnav::-webkit-scrollbar {
+  display: none;
+}
+.pub-subnav .pub-nav-link {
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+}
+
+/* ==========================================================================
+   2. 首屏：full-bleed 深墨蓝 + 光晕网格 + 几何线框 + 超大标题
+   ========================================================================== */
+.pub-main {
+  padding-top: 0;
+  gap: clamp(56px, 7.5vw, 104px);
+  counter-reset: pubsec;
+}
+.pub-intro {
+  /* 撑破 .pub-main 的 max-width，做成整屏通栏；clip 兜住 vw 与滚动条的差值 */
+  margin-inline: calc(50% - 50vw);
+  padding: clamp(64px, 9vw, 128px) max(var(--space-6), calc((100vw - var(--stage-col)) / 2))
+    clamp(76px, 10vw, 140px);
+  min-height: min(84dvh, 780px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(1100px 620px at 78% 8%, rgba(46, 126, 182, 0.3), transparent 68%),
+    radial-gradient(720px 520px at 4% 100%, rgba(15, 84, 128, 0.34), transparent 70%),
+    linear-gradient(155deg, var(--ink) 0%, var(--ink-2) 58%, var(--ink-3) 100%);
+  color: var(--ink-fg);
+}
+
+/* 旧版校门线稿是「白底浅蓝线」，压在深色上会露出白块，且多一个图片请求。
+   换成纯 CSS 细网格，右半渐显、左半留白给正文。 */
+.pub-intro::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  right: auto;
+  bottom: auto;
+  width: auto;
+  aspect-ratio: auto;
+  background:
+    linear-gradient(to right, var(--ink-line) 1px, transparent 1px) 0 0 / 76px 76px,
+    linear-gradient(to bottom, var(--ink-line) 1px, transparent 1px) 0 0 / 76px 76px;
+  opacity: 0.65;
+  -webkit-mask-image: linear-gradient(100deg, transparent 4%, #000 68%);
+  mask-image: linear-gradient(100deg, transparent 4%, #000 68%);
+  z-index: -1;
+  animation: none;
+  pointer-events: none;
+}
+
+/* 抽象几何：两道同心圆 + 一道斜线，呼应 Vantora 首屏的蓝色几何体。
+   纯装饰、不参与交互、不做无限动画，避免常驻合成层拖累滚动。 */
+.pub-stage-art {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pub-art-ring {
+  position: absolute;
+  right: -8%;
+  top: 4%;
+  width: min(46vw, 560px);
+  aspect-ratio: 1;
+  border: 1px solid var(--ink-geo);
+  border-radius: 50%;
+  box-shadow: 0 0 0 64px rgba(127, 196, 242, 0.035), inset 0 0 90px rgba(127, 196, 242, 0.06);
+}
+.pub-art-ring--inner {
+  right: 6%;
+  top: 24%;
+  width: min(29vw, 350px);
+  border-color: rgba(127, 196, 242, 0.13);
+  box-shadow: none;
+}
+.pub-art-line {
+  position: absolute;
+  right: -4%;
+  top: 56%;
+  width: min(56vw, 680px);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--ink-geo));
+  transform: rotate(-17deg);
+  transform-origin: right center;
+}
+
+.pub-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-5) !important;
+  color: var(--ink-accent) !important;
+  font-family: var(--font-mono) !important;
+  font-size: var(--text-xs) !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.2em !important;
+  text-transform: uppercase;
+}
+.pub-eyebrow::before {
+  content: '';
+  width: 30px;
+  height: 1px;
+  flex: none;
+  background: var(--ink-accent);
+}
+
+/* 主标题：超大字号、紧行高、轻微负字距；第二行用浅蓝做层次 */
+.pub-intro h1.pub-title {
+  margin: 0 0 var(--space-5);
+  font-family: var(--font-display);
+  font-size: clamp(2.6rem, 7.2vw, 6rem);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  color: var(--ink-fg);
+}
+.pub-title-line {
+  display: block;
+}
+.pub-title-line:last-child {
+  color: var(--ink-accent);
+}
+
+.pub-intro p {
+  max-width: 54ch;
+  color: var(--ink-muted);
+  font-size: clamp(1rem, 1.4vw, 1.15rem);
+  line-height: 1.85;
+}
+.pub-intro .pub-intro-line {
+  color: var(--ink-fg) !important;
+  font-weight: 600;
+}
+.pub-intro-actions {
+  margin-top: var(--space-6);
+  gap: var(--space-3);
+}
+.pub-intro-actions .ant-btn {
+  height: 46px;
+  padding-inline: 26px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.pub-intro-actions .ant-btn-default {
+  background: transparent;
+  color: var(--ink-fg);
+  border-color: rgba(200, 225, 245, 0.42);
+}
+.pub-intro-actions .ant-btn-default:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--ink-accent);
+  color: var(--ink-fg);
+}
+
+/* 沿革牌匾条：从浅色卡片改成深色玻璃条，保留 1930 / 校训 / 英文名原文 */
+.pub-heritage {
+  margin: var(--space-6) 0 var(--space-2);
+  padding: 12px 18px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid var(--ink-line);
+  border-left: 2px solid var(--ink-accent);
+  border-radius: 2px;
+}
+.pub-heritage-year {
+  color: var(--ink-accent);
+  font-size: 22px;
+}
+.pub-heritage-rule {
+  background: var(--ink-line);
+}
+.pub-heritage-motto {
+  color: var(--ink-fg);
+  letter-spacing: 0.18em;
+}
+.pub-heritage-en {
+  color: var(--ink-muted);
+  opacity: 0.85;
+}
+
+/* Vantora 式角落微标签；箭头做唯一一处无限动画，reduced-motion 下自动关闭 */
+.pub-scroll-cue {
+  position: absolute;
+  /* +72px 给右下角常驻的「问助手」悬浮按钮让位，避免两者叠在一起 */
+  right: max(calc(var(--space-6) + 72px), calc((100vw - var(--stage-col)) / 2 + 72px));
+  bottom: 34px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+}
+.pub-scroll-cue i {
+  font-style: normal;
+  font-size: 14px;
+}
+@keyframes pub-nudge {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(5px); }
+}
+
+/* ==========================================================================
+   3. 内容区：序号化分节、大留白、极细分隔线、轻量卡片
+   ========================================================================== */
+.pub-section {
+  gap: var(--space-6);
+  scroll-margin-top: 104px;
+  counter-increment: pubsec;
+}
+.pub-section-head {
+  align-items: baseline;
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--hair);
+}
+.pub-section-head::before {
+  content: counter(pubsec, decimal-leading-zero) ' /';
+  order: -1;
+  margin-right: var(--space-3);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.1em;
+}
+.pub-section-head h2 {
+  margin: 0 auto 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 3vw, 2.35rem);
+  font-weight: 600;
+  line-height: 1.16;
+  letter-spacing: -0.02em;
+}
+.pub-section-head .meta {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+/* 服务说明：去掉外框，只留上下细线，三栏靠竖线分隔（Möbius 的极简） */
+.pub-guide {
+  border: 0;
+  border-top: 1px solid var(--hair);
+  border-bottom: 1px solid var(--hair);
+  border-radius: 0;
+  background: transparent;
+}
+.pub-guide-item {
+  padding: var(--space-6) var(--space-5);
+  border-right: 1px solid var(--hair);
+  background: transparent;
+}
+.pub-guide-item:last-child {
+  border-right: 0;
+}
+.pub-guide-icon {
+  width: auto;
+  height: auto;
+  margin-top: 2px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 22px;
+}
+.pub-guide-item h2 {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.pub-guide-item p {
+  line-height: 1.75;
+}
+
+.pub-card,
+.pub-empty,
+.pub-steps li {
+  border-color: var(--hair);
+  border-radius: var(--radius-md);
+  box-shadow: 0 1px 2px rgba(16, 42, 67, 0.03);
+}
+.pub-card {
+  padding: var(--space-5);
+  transition: transform 260ms var(--ease-standard),
+    box-shadow 260ms var(--ease-standard),
+    border-color 260ms var(--ease-standard);
+}
+.pub-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 18px 40px rgba(16, 42, 67, 0.1);
+  border-color: var(--hair-hover);
+}
+.pub-card h3 {
+  font-size: 1.05rem;
+}
+.pub-showcase {
+  border-left: 2px solid var(--accent);
+}
+.pub-lab-card .pub-lab-photo img,
+.pub-showcase-cover {
+  transition: transform 520ms var(--ease-standard);
+}
+.pub-card:hover .pub-lab-photo img,
+.pub-card:hover .pub-showcase-cover {
+  transform: scale(1.045);
+}
+
+/* 四步编号与统计数字放大，形成版式锚点 */
+.pub-step-no {
+  margin-bottom: var(--space-4);
+  color: var(--hair-strong);
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 3vw, 2.8rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+.pub-stats {
+  padding: var(--space-8) 0 0;
+  border: 0;
+  border-top: 1px solid var(--hair);
+  border-radius: 0;
+  background: transparent;
+}
+.pub-stats strong {
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: clamp(2.4rem, 4.5vw, 3.6rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+.pub-empty {
+  border-style: solid;
+}
+
+/* ==========================================================================
+   4. 页脚：与首屏同色，形成深—浅—深的明暗闭合
+   ========================================================================== */
+.pub-footer {
+  background: var(--ink);
+  color: var(--ink-muted);
+  border-top: 0;
+}
+.pub-footer-inner {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.pub-footer-col {
+  border-right-color: var(--ink-line);
+}
+.pub-footer-col h3 {
+  color: var(--ink-accent);
+}
+.pub-footer-col a {
+  color: var(--ink-fg);
+}
+.pub-footer-title {
+  color: var(--ink-fg);
+}
+.pub-footer-motto {
+  color: var(--ink-muted);
+}
+.pub-footer-mark {
+  /* 校徽是彩色图，深色底上给一个白色圆底保证可辨 */
+  background: var(--surface) !important;
+  border-radius: 50%;
+  padding: 3px;
+}
+.pub-footer-bottom {
+  border-top-color: var(--ink-line);
+}
+.pub .footer-dev {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--ink-line);
+  color: var(--ink-muted);
+}
+.pub .footer-dev strong {
+  color: var(--ink-fg);
+}
+
+/* ==========================================================================
+   5. 动效：仅 no-preference 生效；降级与 JS 异常时内容全可见
+   ========================================================================== */
+/* 旧版「每张卡片各自弹一次」在高端化版收敛为「整节揭示 + hover 微交互」，
+   避免一屏十几个元素同时闪动。reduced-motion 下全局规则本就关掉了动画。 */
+.pub .pub-guide-item,
+.pub .pub-card {
+  animation: none;
+}
+
+/* 首屏入场只做位移，刻意不写 opacity：
+   `animation-fill-mode: both` 配合 from{opacity:0} 会让「动画没播完 / 被浏览器节流 /
+   打印 / 无头抓取」时的正文与 CTA 永久隐形。纯 transform 即使动画完全不执行，
+   也只是偏移 22px，内容始终 100% 可见、可读、可点。 */
+@keyframes pub-rise {
+  from { transform: translateY(22px); }
+  to { transform: translateY(0); }
+}
+@keyframes pub-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 首屏逐层错峰入场：总时长压到 ~0.86s，保证 CTA 在首屏第一眼就可用 */
+  .pub-intro > .pub-stage-art { animation: pub-fade 900ms ease both; }
+  .pub-intro > .pub-eyebrow,
+  .pub-intro > .pub-title,
+  .pub-intro > p,
+  .pub-intro > .pub-heritage,
+  .pub-intro > .pub-intro-actions,
+  .pub-intro > .pub-scroll-cue {
+    animation: pub-rise 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .pub-intro > .pub-eyebrow { animation-delay: 0ms; }
+  .pub-intro > .pub-title { animation-delay: 50ms; }
+  .pub-intro > p:not(.pub-eyebrow):not(.pub-intro-line) { animation-delay: 100ms; }
+  .pub-intro > .pub-intro-line { animation-delay: 150ms; }
+  .pub-intro > .pub-heritage { animation-delay: 200ms; }
+  .pub-intro > .pub-intro-actions { animation-delay: 250ms; }
+  .pub-intro > .pub-scroll-cue { animation-delay: 300ms; }
+  .pub-scroll-cue i { animation: pub-nudge 2.4s ease-in-out infinite; }
+
+  /* 分节揭示：隐藏只在 JS 加了 is-reveal-ready 之后才成立 */
+  .pub.is-reveal-ready [data-reveal] {
+    opacity: 0;
+    transform: translateY(26px);
+    transition: opacity 700ms cubic-bezier(0.16, 1, 0.3, 1),
+      transform 700ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .pub.is-reveal-ready [data-reveal].is-visible {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pub.is-reveal-ready [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .pub-scroll-cue i { animation: none !important; }
+}
+
+/* ==========================================================================
+   6. 响应式：桌面三/四栏 → 平板两栏 → 手机单栏 + 副导航
+   ========================================================================== */
+@media (max-width: 900px) {
+  .pub {
+    --pub-head-h: 64px;
+  }
+  .pub-header {
+    min-height: var(--pub-head-h);
+  }
+  /* 桌面导航收起后，让登录 / 工作台按钮顶到最右，避免左侧挤成一团 */
+  .pub-header-inner > :last-child {
+    margin-left: auto;
+  }
+  .pub-logo {
+    height: 32px;
+  }
+  .pub-nav {
+    display: none;
+  }
+  .pub-subnav {
+    display: flex;
+  }
+  .pub-intro {
+    min-height: 0;
+    padding-block: clamp(56px, 10vw, 88px) clamp(72px, 12vw, 104px);
+  }
+  .pub-art-ring {
+    width: 62vw;
+    right: -22%;
+  }
+  .pub-art-ring--inner {
+    width: 38vw;
+  }
+  .pub-section {
+    scroll-margin-top: 118px;
+  }
+}
+
+@media (max-width: 767px) {
+  .pub-header-inner {
+    padding-inline: var(--space-4);
+    gap: var(--space-3);
+  }
+  .pub-brand-divider,
+  .pub-brand-name,
+  .pub-user,
+  .pub-scroll-cue,
+  .pub-art-line {
+    display: none;
+  }
+  .pub-intro {
+    padding-inline: var(--space-5);
+  }
+  .pub-intro::before {
+    -webkit-mask-image: linear-gradient(180deg, transparent, #000);
+    mask-image: linear-gradient(180deg, transparent, #000);
+    opacity: 0.4;
+  }
+  .pub-intro h1.pub-title {
+    font-size: clamp(2.35rem, 11vw, 3.4rem);
+  }
+  .pub-intro p {
+    font-size: var(--text-md);
+  }
+  .pub-heritage {
+    padding: 10px 12px;
+    gap: var(--space-2);
+  }
+  .pub-heritage-en {
+    display: none;
+  }
+  .pub-intro-actions .ant-btn {
+    height: 44px;
+    padding-inline: 20px;
+  }
+  .pub-guide {
+    grid-template-columns: 1fr;
+  }
+  .pub-guide-item {
+    border-right: 0;
+    border-bottom: 1px solid var(--hair);
+    padding: var(--space-5) var(--space-2);
+  }
+  .pub-guide-item:last-child {
+    border-bottom: 0;
+  }
+  .pub-section-head {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .pub-section-head .meta {
+    white-space: normal;
+  }
+  .pub-footer-inner {
+    gap: 18px;
+    padding: 0;
+  }
+  .pub-footer-col {
+    padding: 0 0 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .pub-header .ant-btn-primary {
+    padding-inline: 14px;
+  }
+  .pub-section-head::before {
+    display: none;
+  }
+  .pub-title-line:last-child {
+    font-size: 0.88em;
+  }
+}

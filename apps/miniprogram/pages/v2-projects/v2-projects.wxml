@@ -1,0 +1,76 @@
+<view class="page">
+  <view class="v2-hero">
+    <view class="v2-hero-eyebrow">PROJECT ARCHIVE</view>
+    <view class="v2-hero-title">课题档案</view>
+    <view class="v2-hero-sub">以课题为容器沉淀实验过程；每一版记录都是可追溯的成长证据。</view>
+  </view>
+
+  <view class="v2-block">
+    <view class="v2-field">
+      <text class="v2-label">学年筛选（留空为全部）</text>
+      <input class="input" placeholder="如 2026-2027" value="{{schoolYear}}" bindinput="onYear" />
+    </view>
+    <view class="v2-actions">
+      <button class="btn btn-sm" bindtap="load">刷新</button>
+      <button class="btn btn-ghost btn-sm" bindtap="openCreate">新建课题</button>
+      <button class="btn btn-ghost btn-sm" bindtap="goQuick">去随手记</button>
+    </view>
+  </view>
+
+  <view class="v2-section-title">课题列表（{{total}}）</view>
+  <view class="v2-block">
+    <view wx:if="{{loading}}"><empty-state loading="{{true}}" /></view>
+    <view wx:elif="{{items.length === 0}}">
+      <empty-state text="还没有课题，点「新建课题」开始" actionText="新建课题" bind:action="openCreate" />
+    </view>
+    <view wx:else>
+      <view wx:for="{{items}}" wx:key="id" class="v2-item" data-id="{{item.id}}" bindtap="goDetail">
+        <view class="v2-tags">
+          <text class="v2-tag">{{item.source_label}}</text>
+          <text wx:if="{{item.status_closed}}" class="v2-tag v2-tag-gray">{{item.status_label}}</text>
+        </view>
+        <text class="v2-item-title">{{item.title}}</text>
+        <text class="v2-item-body">{{item.summary_text}}</text>
+        <text class="v2-item-sub">{{item.class_label}} · {{item.school_year}} · 负责人 {{item.owner_name}}</text>
+        <view class="v2-item-foot">
+          <text class="meta">{{item.record_count}} 份实验档案 · {{item.created_text}}</text>
+          <text class="v2-attach-btn" data-id="{{item.id}}" catchtap="relay">接力 ›</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{items.length > 0 && hasMore}}" class="v2-block" bindtap="loadMore">
+    <view class="meta" style="text-align:center">加载更多 ›</view>
+  </view>
+  <view class="v2-foot">接力课题会保留上一届的问题与失败笔记，新学年继续做，不重录历史数据。</view>
+  <view class="safe-bottom"></view>
+
+  <view wx:if="{{showCreate}}" class="v2-mask" bindtap="closeCreate">
+    <view class="v2-sheet" catchtap="noop">
+      <view class="card-title">新建课题</view>
+      <view class="v2-form">
+        <view class="v2-field">
+          <text class="v2-label">课题名称 *</text>
+          <input class="input" maxlength="160" placeholder="例如：不同光照对绿豆幼苗生长的影响" value="{{form.title}}" bindinput="onTitle" />
+        </view>
+        <view class="v2-field">
+          <text class="v2-label">课题简介</text>
+          <textarea class="textarea" maxlength="2000" placeholder="想解决什么问题，打算怎么做" value="{{form.summary}}" bindinput="onSummary" />
+        </view>
+        <view class="v2-field">
+          <text class="v2-label">学年（留空取当前学年）</text>
+          <input class="input" placeholder="{{currentYear}}" value="{{form.school_year}}" bindinput="onFormYear" />
+        </view>
+        <view class="v2-field">
+          <text class="v2-label">班级（留空取账号班级）</text>
+          <input class="input" placeholder="留空自动填写" value="{{form.class_name}}" bindinput="onClass" />
+        </view>
+      </view>
+      <view class="v2-actions">
+        <button class="btn btn-ghost" bindtap="closeCreate">取消</button>
+        <button class="btn" disabled="{{saving}}" bindtap="create">{{saving ? '创建中…' : '创建'}}</button>
+      </view>
+    </view>
+  </view>
+</view>

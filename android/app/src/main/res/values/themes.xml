@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.KeChuang" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="colorPrimary">@color/kc_brand</item>
+        <item name="colorPrimaryDark">@color/kc_brand_dark</item>
+        <item name="colorAccent">@color/kc_brand</item>
+        <item name="android:windowBackground">@color/kc_bg</item>
+        <item name="android:statusBarColor">@color/kc_brand</item>
+    </style>
+</resources>

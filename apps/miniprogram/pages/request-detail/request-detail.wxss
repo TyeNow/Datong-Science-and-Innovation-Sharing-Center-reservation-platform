@@ -1,0 +1,27 @@
+.hero-kicker {
+  margin-bottom: 14rpx;
+}
+
+.desc {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 26rpx;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  color: var(--fg-2, #2e3948);
+}
+
+.reject {
+  margin-top: 12rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 12rpx;
+  background: #fde8dc;
+  color: #9a3412;
+  font-size: 26rpx;
+  line-height: 1.65;
+}
+
+.sla {
+  font-size: 26rpx;
+  color: #92400e;
+}

@@ -1,0 +1,1507 @@
+openapi: 3.0.3
+info:
+  title: 成都二十中高中科创共享中心预约与分享平台 API
+  version: 1.0.0
+  description: >-
+    唯一前后端联调契约。所有端点带 /api/v1 前缀。统一响应体 {code, data, message}，
+    code=0 成功。错误码 40001 校验失败（含未核验房间不得 open、请求体不得传 verified_by/verified_at）/
+    40909 实验室时段冲突 / 40910 名额已满 / 40911 重复报名 /
+    40912 状态机不允许 / 40913 幂等键已用于不同请求 / 40914 相同请求处理中 /
+    40915 room_code 已存在。
+    鉴权 Authorization Bearer JWT。kiosk 另带 X-Kiosk-Session。变更必须先改本文件。
+    认证响应 Cache-Control: no-store。
+
+servers:
+  - url: /api/v1
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health:
+    get:
+      summary: 健康检查（免鉴权）
+      security: []
+      responses:
+        '200':
+          description: 服务与数据库可达
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+              example:
+                code: 0
+                data: { db: 'up', version: '1.0.0' }
+                message: ''
+
+  /auth/login:
+    post:
+      summary: 工号/学号登录，换取 JWT。kiosk 登录额外返回 kiosk_session_id，须走 HTTPS
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '401':
+          description: 账号或密码错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '429':
+          description: 42902 登录限流，Retry-After 秒
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /auth/change-password:
+    post:
+      summary: 登录后改密（首登强制）；成功后 token_ver+1，旧 JWT 失效
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [old_password, new_password]
+              properties:
+                old_password: { type: string }
+                new_password: { type: string, minLength: 6 }
+      responses:
+        '200':
+          description: 已改密，客户端必须用新 JWT 重新登录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /auth/kiosk/heartbeat:
+    post:
+      summary: 一体机会话心跳，刷新 last_seen_at
+      parameters:
+        - in: header
+          name: X-Kiosk-Session
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: 会话仍有效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '401':
+          description: 空闲超过 15 分钟、过期或已撤销
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /auth/kiosk/logout:
+    post:
+      summary: 撤销一体机会话；客户端必须清除本地用户数据
+      parameters:
+        - in: header
+          name: X-Kiosk-Session
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: 已撤销
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /auth/me:
+    get:
+      summary: 当前登录用户信息与角色
+      responses:
+        '200':
+          description: 当前用户
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /users:
+    get:
+      summary: 用户列表（admin）
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limit' }
+        - { in: query, name: role, schema: { $ref: '#/components/schemas/Role' }, description: 按角色过滤 }
+        - { in: query, name: keyword, schema: { type: string }, description: 工号/学号/姓名模糊匹配 }
+        - { in: query, name: status, schema: { type: string, enum: [active, disabled] } }
+      responses:
+        '200':
+          description: 分页用户列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '403':
+          description: 角色不足
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    post:
+      summary: 管理员新增单个用户
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '409':
+          description: 40912 reason=PRINCIPAL_EXISTS 工号/学号已存在；禁止当 500，禁止用 40915
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /users/import:
+    post:
+      summary: 管理员 Excel/CSV 导入工号/学号账号
+      description: >-
+        上传文件或粘贴行。重复账号跳过并汇总，不整批回滚。
+        限流见错误码 42901。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImportUsersRequest'
+      responses:
+        '200':
+          description: 导入结果（含 skipped 明细）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '429':
+          description: 超过导入频率限制
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /users/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    get:
+      summary: 用户详情
+      responses:
+        '200':
+          description: 用户详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '404':
+          description: 不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    patch:
+      summary: 修改用户（角色、停用、重置密码）。停用或重置密码必须 token_ver+1 并使旧 JWT 立即失效
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '403':
+          description: 角色不足（学生/教师禁止改他人）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    delete:
+      summary: 软删除用户
+      responses:
+        '200':
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /labs:
+    get:
+      summary: 实验室列表（三端可见）
+      description: 可约 = open_status=open 且 verification_status=verified；教师/学生端可约列表只返回该组合
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limit' }
+        - { in: query, name: keyword, schema: { type: string } }
+        - { in: query, name: building, schema: { type: string } }
+        - { in: query, name: open_status, schema: { type: string, enum: [open, closed, maintenance] } }
+        - { in: query, name: verification_status, schema: { type: string, enum: [pending_verification, verified] } }
+      responses:
+        '200':
+          description: 实验室列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    post:
+      summary: 新增实验室（admin）
+      description: >-
+        默认 verification_status=pending_verification、open_status=closed。
+        open_status=open 且 verification_status 不是 verified 时 40001。
+        请求体不得传 verified_by / verified_at。room_code 冲突 40915。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LabRequest'
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '400':
+          description: 40001 未核验不得 open，或请求体含 verified_by/verified_at
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '409':
+          description: 40915 room_code 已存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /labs/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    patch:
+      summary: 修改实验室（admin）
+      description: >-
+        将 verification_status 改为 verified 时，服务端写入 verified_by、verified_at；
+        请求体不得自带这两字段（40001）。
+        将 open_status 改为 open 时若不是 verified（或缺 verified_by/verified_at）返回 40001。
+        room_code 冲突 40915。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LabRequest'
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '400':
+          description: 40001 未核验不得 open，或请求体含 verified_by/verified_at
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '409':
+          description: 40915 room_code 已存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /periods:
+    get:
+      summary: 节次目录（全校共用，含本地起止时间）
+      responses:
+        '200':
+          description: 节次列表，按 sort_no 升序
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    post:
+      summary: 新增节次（admin）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PeriodRequest'
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /periods/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    patch:
+      summary: 修改节次（admin）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PeriodRequest'
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /reservations:
+    get:
+      summary: 预约列表（学生看自己与开放视图；教师看自己；admin 看全部）
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limit' }
+        - { in: query, name: lab_id, schema: { type: string } }
+        - { in: query, name: date_from, schema: { type: string, format: date } }
+        - { in: query, name: date_to, schema: { type: string, format: date } }
+        - { in: query, name: status, schema: { $ref: '#/components/schemas/ReservationStatus' } }
+        - { in: query, name: source, schema: { type: string, enum: [teacher, experiment_request, open_course, legacy_migration] } }
+      responses:
+        '200':
+          description: 预约列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    post:
+      summary: 创建实验室预约（教师/admin）
+      description: >-
+        以 date + period_ids 提交，服务端按 Asia/Shanghai 节次目录换算
+        starts_at/ends_at 后写入。同实验室有效预约区间重叠时由 DB 排他约束拒绝，返回 40909。
+        请求体必带 client_token。同用户同 token 同 endpoint 同 request_hash 复用首次结果；
+        处理中 40914；同 token 不同请求 40913。不插入第二条预约。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReservationRequest'
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '409':
+          description: 40909 时段冲突；40912 状态机不允许；40913 幂等键已用于不同请求；40914 处理中
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+              example:
+                code: 40909
+                data: { conflicting_periods: [3] }
+                message: 该实验室此时段已被占用
+
+  /reservations/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    get:
+      summary: 预约详情
+      responses:
+        '200':
+          description: 预约详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    delete:
+      summary: 撤回 pending 或取消 approved（不物理删除，释放 EXCLUDE）
+      description: >-
+        本路径同时覆盖两种流转，不另起服务。
+        教师只能撤回本人 source=teacher 且 status=pending 的占用，改为 cancelled。
+        approved 的取消仅 admin，必须在请求体提供确认与审计原因，写 audit_logs。
+        学生不得调用本路径取消自己的自主实验占用（走 experiment-requests withdraw）。
+        已 expired/completed 返回 40912。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confirm:
+                  type: boolean
+                  description: 取消 approved 时必须为 true
+                reason:
+                  type: string
+                  maxLength: 500
+                  description: 取消 approved 时必填，写入审计
+      responses:
+        '200':
+          description: 已撤回或已取消
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '403':
+          description: 教师试图取消 approved，或操作他人预约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '409':
+          description: 40912 状态机不允许（如已开始/已结束，或 approved 未确认）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /reservations/{id}/approve:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    post:
+      summary: 审核通过（admin）
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReservationReviewRequest'
+      responses:
+        '200':
+          description: 已通过
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '409':
+          description: 40912 状态机不允许
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /reservations/{id}/reject:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    post:
+      summary: 审核驳回（admin）
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReservationReviewRequest'
+      responses:
+        '200':
+          description: 已驳回
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /experiment-requests:
+    get:
+      summary: 学生自主实验申请列表（学生看自己；admin 看全部）
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limit' }
+        - { in: query, name: status, schema: { $ref: '#/components/schemas/RequestStatus' } }
+        - { in: query, name: sla_overdue, schema: { type: boolean } }
+      responses:
+        '200':
+          description: 申请列表，含 due_at 与 sla_overdue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    post:
+      summary: 学生提交自主实验申请
+      description: >-
+        提交即插入 status=pending 的预约占位，防止审核窗口内被教师约走。
+        due_at = addWorkdays(now, 2, school_holidays)。SLA 逾期由服务端计算。
+        请求体必带 client_token。同用户同 token 同 endpoint 同 request_hash 复用首次结果；
+        处理中 40914；同 token 不同请求 40913。不插入第二条申请。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateExperimentRequest'
+      responses:
+        '201':
+          description: 已提交，返回 due_at
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '409':
+          description: 40909 时段冲突；40912 已有在途申请；40913 幂等键冲突；40914 处理中
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /experiment-requests/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    get:
+      summary: 申请详情
+      responses:
+        '200':
+          description: 申请详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /experiment-requests/{id}/approve:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    post:
+      summary: 管理员审核通过并转为有效预约（admin）
+      responses:
+        '200':
+          description: 已通过，关联预约状态转 approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '409':
+          description: 40909 时段被其他有效预约占用；40912 状态机不允许
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /experiment-requests/{id}/reject:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    post:
+      summary: 管理员驳回并释放占位（admin）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewRequest'
+      responses:
+        '200':
+          description: 已驳回，占位释放
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /experiment-requests/{id}/withdraw:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    post:
+      summary: 学生撤回自己的申请
+      responses:
+        '200':
+          description: 已撤回
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '403':
+          description: 非本人
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /courses:
+    get:
+      summary: 开放课程列表（学生浏览与报名）
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limit' }
+        - { in: query, name: keyword, schema: { type: string } }
+        - { in: query, name: status, schema: { type: string, enum: [draft, published, signup_closed, completed, cancelled] } }
+      responses:
+        '200':
+          description: 课程列表，含剩余名额
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    post:
+      summary: 新增课程（admin）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCourseRequest'
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /courses/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    get:
+      summary: 课程详情
+      responses:
+        '200':
+          description: 课程详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    patch:
+      summary: 修改课程（admin）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCourseRequest'
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /courses/{id}/publish:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    post:
+      summary: 发布课程（admin）。草稿不占位；发布同事务写入 approved reservation
+      description: >-
+        请求体必带 client_token。同一事务创建 reservations.source=open_course、status=approved，
+        回写 courses.reservation_id。EXCLUDE 冲突则整事务回滚，40909。
+        报名截止不释放房间。缺 token 40001；同 token 不同内容或跨接口 40913；处理中 40914。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishCourseRequest'
+      responses:
+        '200':
+          description: 已发布，可报名
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '409':
+          description: 40909 房间占用冲突；40912 状态机不允许；40913 幂等键冲突；40914 处理中
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /courses/{id}/enrollments:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    get:
+      summary: 报名名单（admin/教师看全部；学生看自己）
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200':
+          description: 报名名单
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    post:
+      summary: 学生报名开放课程（先到先得；满员可候补 1 人）
+      description: >-
+        同一事务：先 CAS UPDATE enrolled_count+1 WHERE enrolled_count < capacity。
+        成功则插入 enrollments.status=enrolled。CAS 0 行则插入 status=waitlisted
+        （部分唯一索引保证全课仅 1 条 waitlisted）。候补位也被占则 40910。
+        同一学生同一课已 enrolled 或 waitlisted 则 40911。cancelled 不阻断重报。
+        请求体必带 client_token。同 token 同 hash 复用首次结果；处理中 40914；不同请求 40913。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnrollRequest'
+      responses:
+        '201':
+          description: 报名成功（data.status 为 enrolled 或 waitlisted）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+              examples:
+                enrolled:
+                  value: { code: 0, data: { status: enrolled }, message: '' }
+                waitlisted:
+                  value: { code: 0, data: { status: waitlisted }, message: '' }
+        '409':
+          description: 40910 正报满且候补已占用；40911 重复报名（含已候补）；40912 课程未发布/已关闭；40913 幂等键冲突；40914 处理中
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /courses/{id}/enrollments/{enrollment_id}:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+      - { in: path, name: enrollment_id, required: true, schema: { type: string, format: uuid } }
+    delete:
+      summary: 取消报名（学生本人/admin）；恰好开课前 24h 允许取消并触发候补转正
+      description: >-
+        学生：仅当 now() + 24h <= courses.starts_at 允许自行取消（恰好 24 小时允许），否则 40912。
+        enrolled 取消则 enrolled_count-1；若存在 waitlisted，同一事务将其改为 enrolled
+        并 enrolled_count+1，站内信按 dedupe_key 通知转正。waitlisted 取消只释放候补位。
+        cancelled 后只要仍在报名窗口可重报。admin 不受 24h 限制，须写审计原因。
+      responses:
+        '200':
+          description: 已取消；若发生候补转正，data.promoted_user_id 非空
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '409':
+          description: 40912 开课前 24 小时内学生不可自行取消
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /showcases:
+    get:
+      summary: 成果展示列表（已发布对三端可见）
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limit' }
+        - { in: query, name: status, schema: { type: string, enum: [pending_review, published, rejected] } }
+        - { in: query, name: keyword, schema: { type: string } }
+      responses:
+        '200':
+          description: 成果列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    post:
+      summary: 管理员直接创建成果（MVP 无教师草稿流）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateShowcaseRequest'
+      responses:
+        '201':
+          description: 已创建，默认 school_only 草稿态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /showcases/{id}/publish:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    post:
+      summary: 管理员发布。contains_minors 且未核验不得 internet_public
+      responses:
+        '200':
+          description: 已发布
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '409':
+          description: 40912 缺未成年人核验或状态不允许
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /showcases/{id}/unpublish:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    post:
+      summary: 管理员下架，必须写审计
+      responses:
+        '200':
+          description: 已下架
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /showcases/{id}/reject:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    post:
+      summary: 审核拒绝（admin）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewRequest'
+      responses:
+        '200':
+          description: 已拒绝
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /notifications:
+    get:
+      summary: 我的站内信列表
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limit' }
+        - { in: query, name: unread_only, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: 站内信列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /notifications/unread-count:
+    get:
+      summary: 未读计数
+      responses:
+        '200':
+          description: 未读数
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /notifications/{id}/read:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    post:
+      summary: 标记已读
+      responses:
+        '200':
+          description: 已读
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /notifications/read-all:
+    post:
+      summary: 全部标记已读
+      responses:
+        '200':
+          description: 已全部标记
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /audit-logs:
+    get:
+      summary: 审计日志（admin）
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limit' }
+        - { in: query, name: actor_id, schema: { type: string, format: uuid } }
+        - { in: query, name: action, schema: { type: string } }
+        - { in: query, name: resource, schema: { type: string } }
+      responses:
+        '200':
+          description: 审计日志（append-only）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /exports/{resource}:
+    parameters:
+      - { in: path, name: resource, required: true, schema: { type: string, enum: [reservations, experiment-requests, enrollments, users] } }
+    get:
+      summary: 导出 Excel（admin），服务端 exceljs 生成，上限 10000 行
+      parameters:
+        - { in: query, name: date_from, schema: { type: string, format: date } }
+        - { in: query, name: date_to, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: xlsx 文件流
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '429':
+          description: 42901 导出限流
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /uploads:
+    post:
+      summary: 上传附件（登录用户）。魔数校验，存储于 Web 根外随机名
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: 返回 storage_key 与 detected_type
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '400':
+          description: 40001 魔数/扩展名不一致、双扩展、可执行文件、路径穿越
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /migrations/batches:
+    get:
+      summary: 迁移批次列表（admin）
+      responses:
+        '200':
+          description: 批次与状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    post:
+      summary: 上传课表/活动 staging（admin），系统返回重复与冲突报告
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, rows]
+              properties:
+                kind: { type: string, enum: [timetable, activity, occupancy] }
+                rows: { type: array, items: { type: object } }
+      responses:
+        '201':
+          description: 含 validation 报告，未写入 reservations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /migrations/batches/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    get:
+      summary: 批次报告与 staging 行（admin）
+      responses:
+        '200':
+          description: 报告
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /migrations/batches/{id}/review:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    post:
+      summary: 人工核对（核对人、时间）
+      responses:
+        '200':
+          description: 已核对
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /migrations/batches/{id}/commit:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    post:
+      summary: 把核对后的未来占用写入 reservations（admin）
+      responses:
+        '200':
+          description: 已写入占用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '409':
+          description: 40909 与现网占用冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /migrations/batches/{id}/cutover:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    post:
+      summary: 记录切换（cutover_by/at）
+      responses:
+        '200':
+          description: 已切换
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /jobs:
+    get:
+      summary: reconcile 最近运行与租约（admin）
+      responses:
+        '200':
+          description: jobs 健康
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /holidays:
+    get:
+      summary: 假期表列表（admin）。school_holidays 配置，非外部日历
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limit' }
+        - { in: query, name: year, schema: { type: integer } }
+      responses:
+        '200':
+          description: 假期日期列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '403':
+          description: 仅 admin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    post:
+      summary: 新增假期日（admin），供 addWorkdays SLA 计算
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HolidayRequest'
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '409':
+          description: 同一 date 已存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /holidays/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/IdPath' }
+    patch:
+      summary: 修改假期日（admin）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HolidayRequest'
+      responses:
+        '200':
+          description: 已修改
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    delete:
+      summary: 删除假期日（admin）
+      responses:
+        '200':
+          description: 已删除
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /stats/activity-counts:
+    get:
+      summary: 开展次数（admin）。按一次活动/一次开课去重，禁止按 occupancy 行数累加
+      description: >-
+        auto_count = COUNT(DISTINCT (source, COALESCE(source_id, group_id, id)))
+        FILTER (WHERE reservations.status = 'completed')。
+        开放课一门课计 1 次。corrected_count 来自最新一条手工校正；无校正则等于 auto_count。
+        同时返回最近校正审计摘要。
+      responses:
+        '200':
+          description: auto_count、corrected_count、correction 摘要
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+              example:
+                code: 0
+                data:
+                  auto_count: 12
+                  corrected_count: 12
+                  correction: null
+                message: ''
+        '403':
+          description: 仅 admin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /stats/activity-counts/corrections:
+    post:
+      summary: 手工校正开展次数（admin），写 audit_logs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from_value, to_value, reason]
+              properties:
+                from_value: { type: integer, minimum: 0 }
+                to_value: { type: integer, minimum: 0 }
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '201':
+          description: 已校正。审计含原值、新值、原因、操作人、时间
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /feature-flags:
+    get:
+      summary: 当前用户可见开关
+      responses:
+        '200':
+          description: 开关映射
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+    put:
+      summary: 更新开关（admin）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeatureFlagUpdateRequest'
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Page:
+      in: query
+      name: page
+      schema: { type: integer, minimum: 1, default: 1 }
+    Limit:
+      in: query
+      name: limit
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    IdPath:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, format: uuid }
+
+  schemas:
+    ApiResponse:
+      type: object
+      required: [code, data, message]
+      properties:
+        code: { type: integer, description: '0 成功；非 0 见错误码表' }
+        data: { type: object, additionalProperties: true }
+        message: { type: string }
+      example:
+        code: 40001
+        data: { fields: ['period_ids'] }
+        message: period_ids 不能为空
+
+    LoginRequest:
+      type: object
+      required: [principal, password]
+      properties:
+        principal: { type: string, description: 工号或学号 }
+        password: { type: string, minLength: 6 }
+        device_id: { type: string, description: kiosk 必填，用于服务端会话 }
+
+    Role:
+      type: string
+      enum: [admin, teacher, student]
+
+    ReservationStatus:
+      type: string
+      enum: [pending, approved, rejected, cancelled, completed, expired]
+
+    RequestStatus:
+      type: string
+      enum: [pending, approved, rejected, withdrawn, completed]
+
+    CreateUserRequest:
+      type: object
+      required: [principal, name, role]
+      properties:
+        principal: { type: string, description: 工号或学号 }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        initial_password: { type: string, minLength: 6, description: '缺省由系统生成一次性口令' }
+
+    ImportUsersRequest:
+      type: object
+      required: [rows]
+      properties:
+        rows:
+          type: array
+          items:
+            type: object
+            required: [principal, name, role]
+            properties:
+              principal: { type: string }
+              name: { type: string }
+              role: { $ref: '#/components/schemas/Role' }
+
+    UpdateUserRequest:
+      type: object
+      properties:
+        name: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        status: { type: string, enum: [active, disabled] }
+        reset_password: { type: string, minLength: 6 }
+        force_revoke: { type: boolean, description: 'token_ver 自增，强制该用户重新登录' }
+
+    LabRequest:
+      type: object
+      required: [name, room_code]
+      properties:
+        name: { type: string, description: 实验室名称 }
+        room_code: { type: string, description: 唯一编码。实307与理化生虚拟不得擅自合并 }
+        campus: { type: string }
+        building: { type: string }
+        room_no: { type: string }
+        capacity: { type: integer, minimum: 1 }
+        open_status: { type: string, enum: [open, maintenance, closed], description: 运营可用性。verification_status=pending_verification 时不得为 open }
+        verification_status: { type: string, enum: [pending_verification, verified], description: 学校事实核验。未核验房间不可进预约池 }
+        aliases: { type: array, items: { type: string } }
+      description: >-
+        写接口。verified_by / verified_at 由服务端写入，请求体不得传。
+        可约判定：open_status=open 且 verification_status=verified。
+
+    Lab:
+      type: object
+      required: [id, name, room_code, open_status, verification_status]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        room_code: { type: string }
+        campus: { type: string }
+        building: { type: string }
+        room_no: { type: string }
+        capacity: { type: integer }
+        open_status: { type: string, enum: [open, maintenance, closed] }
+        verification_status: { type: string, enum: [pending_verification, verified] }
+        verified_by: { type: string, format: uuid, nullable: true }
+        verified_at: { type: string, format: date-time, nullable: true }
+        aliases: { type: array, items: { type: string } }
+
+    HolidayRequest:
+      type: object
+      required: [date, name]
+      properties:
+        date: { type: string, format: date }
+        name: { type: string, maxLength: 80 }
+        kind:
+          type: string
+          enum: [holiday]
+          default: holiday
+
+    PeriodRequest:
+      type: object
+      required: [name, starts_local, ends_local]
+      properties:
+        name: { type: string, description: '如 第1节' }
+        sort_no: { type: integer, minimum: 1 }
+        starts_local: { type: string, pattern: '^[0-9]{2}:[0-9]{2}$', example: '08:00' }
+        ends_local: { type: string, pattern: '^[0-9]{2}:[0-9]{2}$', example: '08:45' }
+
+    CreateReservationRequest:
+      type: object
+      required: [lab_id, date, period_ids, client_token]
+      properties:
+        lab_id: { type: string, format: uuid }
+        date: { type: string, format: date, description: 'Asia/Shanghai 本地日期' }
+        period_ids:
+          type: array
+          minItems: 1
+          items: { type: string, format: uuid }
+          description: '节次子集，按顺序展开为 [min_start, max_end)'
+        remark: { type: string, maxLength: 500 }
+        client_token:
+          type: string
+          format: uuid
+          description: '前端每次点击生成；同一用户同一 token 复用首次结果'
+
+    ReservationReviewRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          enum: [TIME_CONFLICT, SAFETY_REJECT, RESOURCE_UNAVAILABLE, OTHER]
+          description: 展示层不得把 SAFETY_REJECT 显示成冲突驳回
+        comment: { type: string, maxLength: 500 }
+
+    CreateExperimentRequest:
+      type: object
+      required: [lab_id, date, period_ids, title, client_token]
+      properties:
+        lab_id: { type: string, format: uuid }
+        date: { type: string, format: date }
+        period_ids:
+          type: array
+          minItems: 1
+          items: { type: string, format: uuid }
+        title: { type: string, maxLength: 120 }
+        description: { type: string, maxLength: 2000 }
+        client_token:
+          type: string
+          format: uuid
+          description: '前端每次点击生成；同一用户同一 token 复用首次结果'
+
+    ReviewRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 500 }
+
+    CreateCourseRequest:
+      type: object
+      required: [title, capacity, lab_id, course_date, period_ids, signup_open_at, signup_close_at]
+      properties:
+        title: { type: string, maxLength: 120 }
+        description: { type: string, maxLength: 2000 }
+        lab_id: { type: string, format: uuid }
+        course_date: { type: string, format: date }
+        period_ids:
+          type: array
+          minItems: 1
+          items: { type: string, format: uuid }
+        starts_at: { type: string, format: 'date-time', description: 服务端也可按节次换算 }
+        ends_at: { type: string, format: 'date-time' }
+        signup_open_at: { type: string, format: 'date-time' }
+        signup_close_at: { type: string, format: 'date-time' }
+        reservation_id: { type: string, format: uuid, description: 发布后回写，草稿为空 }
+        capacity: { type: integer, minimum: 1 }
+        version: { type: integer, minimum: 0, description: 修改必须携带，冲突 40912 STALE_VERSION }
+
+    PublishCourseRequest:
+      type: object
+      required: [client_token]
+      properties:
+        client_token:
+          type: string
+          format: uuid
+          description: 发布占房间，必须走幂等；缺 token 40001；同 token 不同内容或跨接口 40913；处理中 40914
+
+    EnrollRequest:
+      type: object
+      required: [client_token]
+      properties:
+        note: { type: string, maxLength: 500 }
+        client_token:
+          type: string
+          format: uuid
+          description: '前端每次点击生成；同一用户同一 token 复用首次结果'
+
+    CreateShowcaseRequest:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, maxLength: 120 }
+        summary: { type: string, maxLength: 2000 }
+        cover_storage_key: { type: string }
+        visibility:
+          type: string
+          enum: [school_only, campus_network_readonly, internet_public]
+          default: school_only
+        contains_minors: { type: boolean, default: false }
+        consent_status:
+          type: string
+          enum: [unverified, verified, not_applicable]
+          default: unverified
+
+    FeatureFlagUpdateRequest:
+      type: object
+      required: [key, enabled]
+      properties:
+        key: { type: string, example: kiosk_entry }
+        enabled: { type: boolean }
+        rollouts:
+          type: object
+          properties:
+            user_ids: { type: array, items: { type: string, format: uuid } }
+            percentage: { type: integer, minimum: 0, maximum: 100 }

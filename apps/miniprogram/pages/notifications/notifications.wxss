@@ -1,0 +1,63 @@
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24rpx 32rpx 0;
+}
+
+.filter {
+  padding: 10rpx 24rpx;
+  border-radius: 999rpx;
+  background: var(--surface);
+  box-shadow: 0 0 0 1rpx var(--border);
+  font-size: 24rpx;
+  color: var(--muted);
+}
+
+.filter-on {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: none;
+}
+
+.mark {
+  font-size: 24rpx;
+  color: var(--info);
+}
+
+.note-unread {
+  box-shadow: 0 0 0 2rpx rgba(24, 72, 112, 0.22);
+}
+
+.note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8rpx;
+}
+
+.note-title {
+  font-size: 29rpx;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.dot {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  background: var(--danger);
+  flex: none;
+  margin-left: 16rpx;
+}
+
+.note-body {
+  font-size: 26rpx;
+  color: var(--muted);
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.note-time {
+  margin-top: 12rpx;
+}

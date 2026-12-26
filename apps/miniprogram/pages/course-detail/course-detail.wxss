@@ -1,0 +1,24 @@
+.desc {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 26rpx;
+  color: var(--fg-2, #2e3948);
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+
+.notice {
+  display: block;
+  margin-top: 10rpx;
+  line-height: 1.7;
+}
+
+.closed-box {
+  margin: 24rpx;
+  padding: 28rpx;
+  text-align: center;
+  border-radius: 16rpx;
+  background: #eef2f5;
+  color: var(--muted);
+  font-size: 26rpx;
+}

@@ -1,0 +1,31 @@
+.head {
+  padding: 28rpx 32rpx 0;
+}
+
+.head-title {
+  display: block;
+  font-size: 36rpx;
+  font-weight: 600;
+  margin-bottom: 8rpx;
+}
+
+.picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16rpx;
+  padding: 22rpx 24rpx;
+  background: var(--bg);
+  border-radius: 12rpx;
+  font-size: 28rpx;
+}
+
+.chip-time {
+  margin-left: 8rpx;
+  font-size: 20rpx;
+  opacity: 0.7;
+}
+
+.err {
+  color: var(--danger);
+}

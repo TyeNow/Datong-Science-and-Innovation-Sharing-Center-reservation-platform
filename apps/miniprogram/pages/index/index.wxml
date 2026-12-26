@@ -1,0 +1,105 @@
+<view class="page">
+  <view class="hero">
+    <view class="hero-school">成都市第二十中学校</view>
+    <view class="hero-title">大同科创共享中心</view>
+    <view class="hero-sub">实验室预约 · 开放实验课 · 自主实验申请</view>
+    <view class="hero-stats">
+      <view class="hero-stat">
+        <text class="hero-num">{{labTotal}}</text>
+        <text class="hero-label">开放实验室</text>
+      </view>
+      <view class="hero-stat">
+        <text class="hero-num">{{activityTotal}}</text>
+        <text class="hero-label">累计实验场次</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="quick">
+    <view class="quick-item" bindtap="goBooking">
+      <text class="quick-title">预约实验室</text>
+      <text class="quick-sub">教师预约，实验员审核</text>
+    </view>
+    <view class="quick-item" bindtap="goRequest">
+      <text class="quick-title">自主实验申请</text>
+      <text class="quick-sub">2 个工作日内反馈</text>
+    </view>
+  </view>
+
+  <block wx:if="{{!user}}">
+    <view class="card login-hint" bindtap="goLogin">
+      <view>
+        <view class="card-title">登录后可预约</view>
+        <view class="meta">学生用「班级 姓名」、教师用身份证号，或微信一键登录</view>
+      </view>
+      <text class="arrow">›</text>
+    </view>
+  </block>
+
+  <view class="card ai-entry" bindtap="goAi">
+    <view>
+      <view class="card-title">问 AI 助手</view>
+      <view class="meta">预约流程、开放课、成果展示，有问题直接问</view>
+    </view>
+    <text class="arrow">›</text>
+  </view>
+
+  <view class="card ai-entry v2-entry-card" bindtap="goV2">
+    <view>
+      <view class="card-title">科创成长证据 · V2.0</view>
+      <view class="meta">随手记、课题档案、班级共建、创新思维成长报告</view>
+    </view>
+    <text class="arrow">›</text>
+  </view>
+
+  <view class="card">
+    <view class="card-head">
+      <text class="card-title">近期开放课</text>
+      <text class="meta" bindtap="goCourses">全部 ›</text>
+    </view>
+    <view wx:if="{{loading}}">
+      <empty-state loading="{{true}}" />
+    </view>
+    <view wx:elif="{{courses.length === 0}}">
+      <empty-state text="本周暂无开放课，开放后会在通知里提醒你" />
+    </view>
+    <view wx:else>
+      <view wx:for="{{courses}}" wx:key="id" class="course-item" data-id="{{item.id}}" bindtap="goCourse">
+        <view class="course-main">
+          <text class="course-title">{{item.title}}</text>
+          <text class="meta">{{item.time_text}} · {{item.lab_name}} {{item.room}}</text>
+        </view>
+        <view class="course-side">
+          <text class="seat {{item.remaining === 0 ? 'seat-full' : ''}}">
+            {{item.remaining > 0 ? '余 ' + item.remaining + ' 席' : '已满'}}
+          </text>
+          <text class="meta">{{item.deadline_text}} 截止</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="card-head">
+      <text class="card-title">学生成果</text>
+    </view>
+    <view wx:if="{{showcases.length === 0}}">
+      <empty-state text="成果正在整理，审核通过后在这里展示" />
+    </view>
+    <view wx:else>
+      <view wx:for="{{showcases}}" wx:key="id" class="showcase" data-id="{{item.id}}" bindtap="goShowcase">
+        <text class="showcase-title">{{item.title}}</text>
+        <text class="meta showcase-summary">{{item.summary}}</text>
+        <text class="meta">阅读图文 ›</text>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{error}}" class="footnote">{{error}}</view>
+
+  <view class="footnote">
+    大同科创共享中心 · 高中教育技术保障中心
+    <view>实验室涉及危化品等安全隐患，须在教师或实验员指导下按规程使用；未成年人成果公开已做授权核验。</view>
+  </view>
+  <view class="safe-bottom"></view>
+</view>

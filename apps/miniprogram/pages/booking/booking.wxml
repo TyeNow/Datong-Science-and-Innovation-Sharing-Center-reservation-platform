@@ -1,0 +1,75 @@
+<view class="page">
+  <view class="head">
+    <text class="head-title">预约实验室</text>
+    <text class="meta">教师预约由实验员审核，通过后按节次使用</text>
+  </view>
+
+  <block wx:if="{{blocked}}">
+    <view class="card blocked">
+      <text class="blocked-text">{{blocked}}</text>
+      <button wx:if="{{!loggedIn}}" class="btn btn-block" bindtap="goLogin">去登录</button>
+      <button wx:elif="{{role === 'student'}}" class="btn btn-block" bindtap="goNewRequest">去提交自主实验申请</button>
+    </view>
+  </block>
+
+  <empty-state wx:elif="{{loading}}" loading="{{true}}" />
+  <empty-state wx:elif="{{error}}" text="{{error}}" actionText="重新加载" bind:action="load" />
+
+  <block wx:else>
+    <view class="card">
+      <view class="card-title">实验室</view>
+      <picker wx:if="{{labs.length}}" range="{{labs}}" range-key="name" value="{{labIndex}}" bindchange="pickLab">
+        <view class="picker">
+          <text>{{labs[labIndex].name}}（{{labs[labIndex].room_code}}）</text>
+          <text class="meta">切换 ›</text>
+        </view>
+      </picker>
+      <view wx:else class="meta">暂无可预约实验室，请联系实验员开放</view>
+    </view>
+
+    <view class="card">
+      <view class="card-title">日期</view>
+      <scroll-view class="strip" scroll-x enable-flex>
+        <view
+          wx:for="{{dates}}"
+          wx:key="value"
+          class="strip-item {{date === item.value ? 'strip-item-on' : ''}}"
+          data-value="{{item.value}}"
+          bindtap="pickDate"
+        >
+          <view class="strip-day">{{item.label}}</view>
+          <view class="strip-date">{{item.sub}}</view>
+        </view>
+      </scroll-view>
+    </view>
+
+    <view class="card">
+      <view class="card-title">节次（可多选）</view>
+      <view class="chips">
+        <view
+          wx:for="{{periods}}"
+          wx:key="id"
+          class="chip {{item.picked ? 'chip-on' : ''}}"
+          data-id="{{item.id}}"
+          bindtap="togglePeriod"
+        >
+          {{item.name}}
+          <text class="chip-time">{{item.range}}</text>
+        </view>
+      </view>
+      <view wx:if="{{periods.length === 0}}" class="meta">节次表还没配置，请联系实验员</view>
+    </view>
+
+    <view class="card">
+      <view class="card-title">用途说明（选填）</view>
+      <textarea class="textarea" maxlength="200" value="{{remark}}" placeholder="例如：高一物理《测量重力加速度》" bindinput="onRemark" />
+    </view>
+
+    <button class="btn btn-block" loading="{{submitting}}" disabled="{{submitting}}" bindtap="submit">
+      {{submitting ? '提交中…' : '提交预约'}}
+    </button>
+    <view class="footnote">同一时段同一实验室只能有一条占用；冲突时提交会被拦下并提示具体节次。</view>
+  </block>
+
+  <view class="safe-bottom"></view>
+</view>

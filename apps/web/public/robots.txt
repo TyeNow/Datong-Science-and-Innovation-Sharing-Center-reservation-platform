@@ -1,0 +1,19 @@
+# 成都市第二十中学校 · 大同科创共享中心预约平台
+# 只开放匿名公开页；后台、带 token 的私密分享页与实验室二维码落地页不收录。
+# 站点地图由 scripts/gen-sitemap.mjs 生成，发布新成果后重跑并重新构建 web。
+
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin/
+Disallow: /teacher/
+Disallow: /student/
+Disallow: /kiosk
+Disallow: /change-password
+Disallow: /v2/report/
+Disallow: /v2/digest/
+Disallow: /v2/consent/
+Disallow: /public/lab/
+Disallow: /offline.html
+
+Sitemap: https://dt.ty2c.com/sitemap.xml

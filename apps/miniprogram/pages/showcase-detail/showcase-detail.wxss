@@ -1,0 +1,16 @@
+.center { padding: 120rpx 0; }
+.article { padding: 32rpx 28rpx 60rpx; }
+.article-title { font-size: 44rpx; font-weight: 650; line-height: 1.35; }
+.article-meta { margin: 16rpx 0 28rpx; color: var(--muted); font-size: 24rpx; }
+.cover { width: 100%; border-radius: 20rpx; margin-bottom: 28rpx; }
+.para {
+  margin: 0 0 28rpx;
+  font-size: 30rpx;
+  line-height: 1.9;
+  white-space: pre-wrap;
+}
+.heading { margin: 40rpx 0 18rpx; font-size: 34rpx; font-weight: 600; }
+.figure { margin: 28rpx 0; }
+.figure image { width: 100%; border-radius: 16rpx; }
+.caption { margin-top: 12rpx; text-align: center; color: var(--muted); font-size: 24rpx; }
+.article-end { margin: 56rpx 0 24rpx; text-align: center; color: var(--muted); letter-spacing: 8rpx; }

@@ -1,0 +1,59 @@
+<view class="page">
+  <empty-state wx:if="{{loading}}" loading="{{true}}" />
+  <empty-state wx:elif="{{error}}" text="{{error}}" actionText="重新加载" bind:action="load" />
+
+  <block wx:elif="{{course}}">
+    <view class="hero">
+      <view class="hero-title">{{course.title}}</view>
+      <view class="hero-sub">{{timeText}} {{rangeText}}</view>
+    </view>
+
+    <view class="card">
+      <view class="row">
+        <text class="row-label">实验室</text>
+        <text class="row-value">{{labName}}</text>
+      </view>
+      <view class="row" wx:if="{{periodText}}">
+        <text class="row-label">节次</text>
+        <text class="row-value">{{periodText}}</text>
+      </view>
+      <view class="row">
+        <text class="row-label">报名窗口</text>
+        <text class="row-value">{{windowText}}</text>
+      </view>
+      <view class="row">
+        <text class="row-label">名额</text>
+        <text class="row-value">{{course.enrolled_count}} / {{course.capacity}} 人（余 {{remaining}}）</text>
+      </view>
+      <view class="row">
+        <text class="row-label">状态</text>
+        <text class="row-value">{{statusText}}</text>
+      </view>
+    </view>
+
+    <view class="card" wx:if="{{course.description}}">
+      <view class="card-title">课程说明</view>
+      <text class="desc">{{course.description}}</text>
+    </view>
+
+    <view class="card">
+      <view class="card-title">报名须知</view>
+      <view class="meta notice">开课前 24 小时（含恰好 24 小时）可自行取消，之后需联系实验员。</view>
+      <view class="meta notice">报名成功后请按节次到实验室，迟到超过 10 分钟需向实验员说明。</view>
+    </view>
+
+    <button
+      wx:if="{{canEnroll}}"
+      class="btn btn-block"
+      loading="{{enrolling}}"
+      disabled="{{enrolling}}"
+      bindtap="enroll"
+    >
+      {{enrolling ? '提交中…' : (remaining > 0 ? '报名' : '名额已满，加入候补')}}
+    </button>
+    <view wx:else class="closed-box">{{loggedIn ? blockedReason : '登录后可报名'}}</view>
+    <button wx:if="{{!loggedIn}}" class="btn btn-block btn-ghost" bindtap="goLogin">去登录</button>
+  </block>
+
+  <view class="safe-bottom"></view>
+</view>

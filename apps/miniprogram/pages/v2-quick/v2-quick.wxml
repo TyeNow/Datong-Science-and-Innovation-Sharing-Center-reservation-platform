@@ -1,0 +1,59 @@
+<view class="page">
+  <view class="v2-hero">
+    <view class="v2-hero-eyebrow">QUICK NOTE</view>
+    <view class="v2-hero-title">实验随手记</view>
+    <view class="v2-hero-sub">想到什么就记一条，不用先建课题。系统自动归入本学年的「我的随手记」。</view>
+  </view>
+
+  <view class="v2-notice">失败笔记最有价值，别只记成功的那一次。小程序与网页端数据打通，之后可整理成正式档案。</view>
+
+  <view class="v2-block">
+    <view class="card-title">记一条</view>
+    <view class="v2-form">
+      <view wx:for="{{fields}}" wx:key="key" class="v2-field">
+        <text class="v2-label">{{item.label}}</text>
+        <textarea
+          class="textarea"
+          maxlength="4000"
+          placeholder="{{item.placeholder}}"
+          value="{{item.value}}"
+          data-index="{{index}}"
+          bindinput="onInput"
+          auto-height
+        />
+      </view>
+      <view class="v2-field">
+        <text class="v2-label">归入课题（可选）</text>
+        <picker range="{{projectNames}}" value="{{projectIndex}}" bindchange="onProjectChange">
+          <view class="input">{{projectNames[projectIndex]}}</view>
+        </picker>
+        <text class="v2-hint">留空自动归入「我的随手记」课题</text>
+      </view>
+    </view>
+    <view class="v2-actions">
+      <button class="btn" disabled="{{saving}}" bindtap="save">{{saving ? '保存中…' : '保存随手记'}}</button>
+      <button class="btn btn-ghost" bindtap="goProjects">去整理档案</button>
+    </view>
+  </view>
+
+  <view class="v2-section-title">最近 30 条</view>
+  <view class="v2-block">
+    <view wx:if="{{loading}}"><empty-state loading="{{true}}" /></view>
+    <view wx:elif="{{items.length === 0}}"><empty-state text="还没有随手记" /></view>
+    <view wx:else>
+      <view wx:for="{{items}}" wx:key="id" class="v2-item">
+        <view class="v2-tags">
+          <text class="v2-tag">v{{item.version_no}}</text>
+          <text class="v2-tag v2-tag-gray">{{item.date_text}}</text>
+        </view>
+        <view wx:for="{{item.blocks}}" wx:for-item="b" wx:key="key" class="v2-fieldbox {{b.warn ? 'v2-fieldbox-warn' : ''}}">
+          <text class="v2-fieldbox-label">{{b.label}}</text>
+          <text class="v2-fieldbox-text">{{b.text}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view class="v2-foot">开发者 TyeNow · 成都市第二十中学校 高中教育技术保障中心</view>
+  <view class="safe-bottom"></view>
+</view>

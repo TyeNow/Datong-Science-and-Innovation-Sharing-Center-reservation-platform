@@ -1,0 +1,80 @@
+{
+  "name": "kechuang-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "成都二十中高中科创共享中心预约平台 API",
+  "engines": {
+    "node": ">=24.22.0 <25"
+  },
+  "scripts": {
+    "start": "nest start",
+    "start:dev": "nest start --watch",
+    "start:prod": "node dist/main.js",
+    "build": "nest build",
+    "lint": "eslint \"src/**/*.ts\" \"test/**/*.ts\" --max-warnings 0",
+    "type-check": "tsc --noEmit",
+    "test": "jest --runInBand",
+    "test:unit": "jest --runInBand --testPathPattern=test/unit",
+    "prisma:generate": "npx prisma@7.10.0 generate",
+    "prisma:migrate": "npx prisma@7.10.0 migrate deploy",
+    "prisma:validate": "npx prisma@7.10.0 validate"
+  },
+  "dependencies": {
+    "@nestjs/common": "11.2.6",
+    "@nestjs/config": "4.0.2",
+    "@nestjs/core": "11.2.6",
+    "@nestjs/jwt": "11.0.2",
+    "@nestjs/passport": "11.0.5",
+    "@nestjs/platform-express": "11.2.6",
+    "@nestjs/schedule": "6.0.1",
+    "@prisma/adapter-pg": "7.10.0",
+    "@prisma/client": "7.10.0",
+    "@types/nodemailer": "^6.4.24",
+    "@types/sanitize-html": "^2.16.2",
+    "bcryptjs": "3.0.3",
+    "class-transformer": "0.5.1",
+    "class-validator": "0.14.2",
+    "dayjs": "1.11.13",
+    "dotenv": "16.4.7",
+    "exceljs": "4.4.0",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.5.0",
+    "passport": "0.7.0",
+    "passport-jwt": "4.0.1",
+    "pg": "8.16.3",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "sanitize-html": "^2.18.1",
+    "uuid": "^11.1.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.36.0",
+    "@nestjs/cli": "11.0.10",
+    "@nestjs/testing": "11.2.6",
+    "@types/express": "5.0.3",
+    "@types/jest": "29.5.14",
+    "@types/multer": "1.4.13",
+    "@types/node": "24.7.2",
+    "@types/passport-jwt": "4.0.1",
+    "@types/pg": "8.15.5",
+    "eslint": "9.36.0",
+    "jest": "29.7.0",
+    "prisma": "7.10.0",
+    "ts-jest": "29.2.5",
+    "ts-node": "10.9.2",
+    "typescript": "5.8.3",
+    "typescript-eslint": "8.44.1"
+  },
+  "overrides": {
+    "multer": "^2.5.0",
+    "lodash": "^4.18.1",
+    "deepmerge-ts": "^8.0.0",
+    "uuid": "^11.1.1",
+    "eslint": {
+      "ajv": "^6.12.6"
+    },
+    "@eslint/eslintrc": {
+      "ajv": "^6.12.6"
+    }
+  }
+}

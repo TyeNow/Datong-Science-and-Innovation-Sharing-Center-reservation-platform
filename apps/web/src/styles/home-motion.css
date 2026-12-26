@@ -1,0 +1,468 @@
+/* ==========================================================================
+   V2.4.38 · 对外首页「动效与交互」层
+   --------------------------------------------------------------------------
+   上一版把力气花在配色与版式，动效只有「入场淡入 + hover 抬升」，没抓到
+   参考站的精髓。这一层只做交互，参考的都是可直接落地的技术模式：
+
+   · wodniack.dev  —— 字符切片双层翻转 CTA（s-cta-char-up-down）、逐字符拆分、
+                      expo 缓动 cubic-bezier(.86,0,.07,1) / (.19,1,.22,1)、
+                      Lenis + ScrollTrigger 的滚动驱动、鼠标跟随磁性按钮
+   · jiejoe.com    —— scrollY 映射 timeline.set() 的视差位移、无限滚动文字带
+                      （vision_scrollline_mov）、IntersectionObserver 触发后 unobserve
+   · cosmicbroth   —— 跑马灯 scrolltext、mask 揭示、shake 微动
+   · karot         —— SVG 虚线 stroke-dashoffset 滚动提示、方向感知引导线
+
+   实现取舍：不引入 GSAP / Lenis / 任何新依赖，用原生
+   IntersectionObserver + pointermove + rAF 合并把同样的交互模式复刻出来，
+   零新增网络请求、零常驻 rAF 循环。
+
+   可访问性 / 健壮性硬约束（上一版踩过的坑，逐条守住）：
+   1. 所有隐藏态都必须由 JS 加 `.is-motion-ready` 后才成立；JS 异常、老浏览器、
+      爬虫抓取、打印时内容 100% 可见。
+   2. 首屏标题字符的隐藏态有 900ms 超时兜底，任何情况下都会落到可见终态；
+      首屏内容**绝不使用 opacity 做入场或视差**（避免 CTA 永久隐形重演）。
+   3. `prefers-reduced-motion: reduce` 下整层动效关闭，纯静态呈现。
+   4. 鼠标跟随 / 磁吸 / 聚光只在 `(hover:hover) and (pointer:fine)` 且桌面宽度下
+      由 JS 挂载，触屏设备不注册这些监听。
+   5. 选择器一律以 `.pub` 开头，只作用首页，不触碰后台 / 登录 / 成果详情。
+   ========================================================================== */
+
+.pub {
+  /* 参考站常用的两条 expo 曲线：一个干脆利落的 out，一个戏剧化的 inOut */
+  --pub-ease-expo: cubic-bezier(0.19, 1, 0.22, 1);
+  --pub-ease-inout: cubic-bezier(0.86, 0, 0.07, 1);
+  --pub-ease-soft: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* ==========================================================================
+   1. 首屏标题：逐字符从行遮罩里升起（wodniack / jiejoe 的字符拆分）
+   ========================================================================== */
+.pub-title-line {
+  display: block;
+}
+.pub-char {
+  display: inline-block;
+  /* 空白字符不能塌掉，否则「大同科创」会被压成一个词 */
+  white-space: pre;
+}
+/* 只有 JS 正常挂载才建立隐藏态；默认永远可见 */
+.pub.is-motion-ready .pub-title-line {
+  overflow: hidden;
+}
+.pub.is-motion-ready .pub-char {
+  transform: translate3d(0, 108%, 0) rotate(5deg);
+  transform-origin: left top;
+  transition: transform 880ms var(--pub-ease-expo);
+  transition-delay: calc(var(--i, 0) * 52ms);
+}
+.pub.is-motion-ready .is-title-in .pub-char {
+  transform: translate3d(0, 0, 0) rotate(0deg);
+}
+/* V2.4.41：标题字符可玩性 —— 指针悬停单个字时轻微起跳回落，像琴键 */
+@media (prefers-reduced-motion: no-preference) {
+  .pub.is-motion-ready .is-title-in .pub-char {
+    transition: transform 880ms var(--pub-ease-expo), transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition-delay: 0ms;
+  }
+  .pub.is-motion-ready .is-title-in .pub-char:hover {
+    transform: translate3d(0, -0.14em, 0) rotate(-3deg);
+    color: var(--ink-accent-2);
+    transition-duration: 220ms;
+    transition-delay: 0ms;
+  }
+}
+
+/* ==========================================================================
+   2. 滚动驱动：首屏装饰层视差 + 鼠标跟随光晕（jiejoe / wodniack）
+   --------------------------------------------------------------------------
+   只动装饰层与背景，不碰任何文案与按钮的 transform / opacity，
+   所以无论滚动到哪、动画有没有跑完，内容始终可读可点。
+   ========================================================================== */
+.pub.is-motion-ready .pub-intro {
+  /* V2.4.41：给装饰层提供 3D 透视，配合 --tilt-x/--tilt-y 实现指针倾斜 */
+  perspective: 1200px;
+}
+.pub.is-motion-ready .pub-intro > .pub-stage-art {
+  transform: translate3d(0, var(--art-shift, 0px), 0) rotate(var(--art-rotate, 0deg))
+    rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  will-change: transform;
+}
+.pub.is-motion-ready .pub-intro::before {
+  transform: translate3d(0, var(--bg-shift, 0px), 0);
+}
+.pub-art-glow {
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    380px circle at var(--mx, 72%) var(--my, 26%),
+    rgba(127, 196, 242, 0.2),
+    rgba(46, 126, 182, 0.07) 45%,
+    transparent 70%
+  );
+  transition: opacity 620ms ease;
+}
+.pub.is-motion-ready .pub-art-glow {
+  opacity: 1;
+}
+
+/* ==========================================================================
+   3. 分节标题：clip-path 横向擦除，代替「整节一起淡入」
+   ========================================================================== */
+.pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-section-head h2 {
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 900ms var(--pub-ease-inout) 80ms;
+}
+.pub.is-motion-ready.is-reveal-ready [data-reveal].is-visible .pub-section-head h2 {
+  clip-path: inset(0 0 0 0);
+}
+
+/* 序号化步骤：逐条从左侧擦入，stagger 由 --i 提供 */
+.pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-steps li {
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 760ms var(--pub-ease-expo);
+  transition-delay: calc(var(--i, 0) * 110ms);
+}
+.pub.is-motion-ready.is-reveal-ready [data-reveal].is-visible .pub-steps li {
+  clip-path: inset(0 0 0 0);
+}
+
+/* ==========================================================================
+   4. 无限跑马灯（cosmic scrolltext / jiejoe scrollline）
+   ========================================================================== */
+.pub-marquee {
+  overflow: hidden;
+  border-block: 1px solid var(--ink-line);
+  background: var(--ink);
+  color: var(--ink-accent);
+  user-select: none;
+}
+.pub-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: pub-marquee-scroll 30s linear infinite;
+  will-change: transform;
+}
+.pub-marquee:hover .pub-marquee-track {
+  animation-play-state: paused;
+}
+.pub-marquee-group {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.pub-marquee-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 22px;
+  padding: 15px 26px;
+  white-space: nowrap;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.pub-marquee-item i {
+  font-style: normal;
+  font-size: 0.9em;
+  opacity: 0.55;
+}
+@keyframes pub-marquee-scroll {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
+}
+
+/* ==========================================================================
+   5. 磁性 CTA：位移跟随指针 + 双层字符上下翻转（wodniack s-cta-char）
+   ========================================================================== */
+.pub-cta {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 26px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
+  transition: transform 480ms var(--pub-ease-soft),
+    background-color 320ms ease, color 320ms ease, border-color 320ms ease;
+}
+.pub-cta--primary {
+  background: var(--ink-fg);
+  color: var(--ink);
+  border-color: var(--ink-fg);
+}
+.pub-cta--primary:hover {
+  background: var(--ink-accent-2);
+  border-color: var(--ink-accent-2);
+}
+.pub-cta--ghost {
+  background: transparent;
+  color: var(--ink-fg);
+  border-color: rgba(242, 248, 253, 0.38);
+}
+.pub-cta--ghost:hover {
+  border-color: var(--ink-fg);
+  background: rgba(242, 248, 253, 0.08);
+}
+.pub-cta-label {
+  position: relative;
+  display: block;
+  height: 1.4em;
+  line-height: 1.4em;
+  overflow: hidden;
+}
+.pub-cta-slice {
+  display: block;
+  white-space: nowrap;
+  transition: transform 560ms var(--pub-ease-inout);
+}
+.pub-cta-slice:last-child {
+  position: absolute;
+  inset: 0;
+  transform: translate3d(0, 100%, 0);
+}
+.pub-cta:hover .pub-cta-slice:first-child {
+  transform: translate3d(0, -100%, 0);
+}
+.pub-cta:hover .pub-cta-slice:last-child {
+  transform: translate3d(0, 0, 0);
+}
+.pub-cta-arrow {
+  font-size: 1.05em;
+  transition: transform 480ms var(--pub-ease-expo);
+}
+.pub-cta:hover .pub-cta-arrow {
+  transform: translate3d(3px, -3px, 0);
+}
+
+/* ==========================================================================
+   6. 卡片聚光：跟随指针的柔光，取代单调的 hover 抬升
+   ========================================================================== */
+.pub-card[data-spotlight] {
+  position: relative;
+  isolation: isolate;
+}
+.pub-card[data-spotlight]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: 0;
+  background: radial-gradient(
+    260px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    rgba(1, 80, 124, 0.1),
+    transparent 72%
+  );
+  transition: opacity 420ms ease;
+}
+.pub-card[data-spotlight]:hover::after {
+  opacity: 1;
+}
+/* 成果卡片：封面缓慢推近 + 角标滑入 */
+.pub.is-motion-ready .pub-showcase {
+  overflow: hidden;
+}
+.pub.is-motion-ready .pub-showcase-cover {
+  transition: transform 900ms var(--pub-ease-expo), filter 600ms ease;
+}
+.pub.is-motion-ready .pub-showcase:hover .pub-showcase-cover {
+  transform: scale(1.07);
+  filter: saturate(1.15);
+}
+.pub-showcase-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--accent);
+  opacity: 0;
+  transform: translate3d(-8px, 0, 0);
+  transition: opacity 380ms ease, transform 480ms var(--pub-ease-expo);
+}
+.pub-showcase:hover .pub-showcase-go {
+  opacity: 1;
+  transform: none;
+}
+
+/* ==========================================================================
+   7. 导航：滚动高亮 + 方向感知收起（只在桌面，移动端副导航常驻）
+   ========================================================================== */
+.pub-nav-link.is-active {
+  color: var(--ink-accent);
+}
+.pub-nav-link.is-active::after {
+  transform: scaleX(1);
+}
+.pub-subnav .pub-nav-link.is-active {
+  color: var(--accent);
+}
+@media (min-width: 901px) {
+  .pub-header {
+    transition: min-height 280ms var(--ease-standard),
+      background-color 280ms var(--ease-standard),
+      box-shadow 280ms var(--ease-standard),
+      transform 460ms var(--pub-ease-expo);
+  }
+  /* V2.4.40：is-hidden 方向感知已移除，顶栏常驻吸顶 */
+}
+
+/* 统计数字用等宽数字，计数滚动时不会左右抖动 */
+.pub-stats strong {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   8. 降级：减少动态效果时，整层交互全部退回静态，内容 100% 可见
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .pub.is-motion-ready .pub-title-line { overflow: visible !important; }
+  .pub.is-motion-ready .pub-char,
+  .pub.is-motion-ready .pub-intro > .pub-stage-art,
+  .pub.is-motion-ready .pub-intro::before,
+  .pub.is-motion-ready .pub-cta,
+  .pub.is-motion-ready .pub-header {
+    transform: none !important;
+    transition: none !important;
+    animation: none !important;
+  }
+  .pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-section-head h2,
+  .pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-steps li {
+    clip-path: none !important;
+    transition: none !important;
+  }
+  .pub-marquee-track { animation: none !important; }
+  .pub-cta-slice, .pub-cta-arrow, .pub-showcase-cover, .pub-showcase-go {
+    transition: none !important;
+    animation: none !important;
+  }
+  .pub-card[data-spotlight]::after { display: none; }
+  .pub-art-glow { opacity: 0 !important; }
+}
+
+/* 窄屏：去掉磁吸与聚光的视觉残留，保留跑马灯与字符入场 */
+@media (max-width: 900px) {
+  .pub-cta { transform: none; }
+  .pub-card[data-spotlight]::after { display: none; }
+  .pub-marquee-item { padding: 12px 18px; letter-spacing: 0.14em; }
+}
+
+/* ==========================================================================
+   9. V2.4.39 · 横纵联动 + 明暗衔接（参考：B 站「网页交互术语」两讲）
+   --------------------------------------------------------------------------
+   要解决的两件事：
+   1) 明暗不协调 —— 首屏深墨蓝之后，跑马灯深色带被 .pub-main 的大 gap
+      顶成「孤零零漂在白纸上的一块黑」。改成：负 margin 让带子贴住首屏
+      底缘、顶色与首屏底色顺接、整条带微微倾斜制造动势，浅色内容区
+      底色衬一层极浅冷蓝，白不再是「死白」，与深蓝同属一个色温。
+   2) 只有纵向 —— 原来所有动效都沿 Y 轴。现在三处引入 X 轴，与纵向
+      滚动合成两轴运动：
+        · 跑马灯 drift 层：滚动越深，带子往左走得越远（scroll-linked
+          horizontal drift），与 track 自身匀速动画叠加；
+        · 分区内容横向错位入场：奇数卡从左、偶数卡从右，同时保留纵向
+          上浮；标题左移入场、meta 右移入场，与既有的 clip 擦除叠加；
+        · 服务说明三栏按 左/下/右 三个方向进场。
+   全部藏在 is-motion-ready / is-reveal-ready 门控之后，reduce 降级为零。
+   ========================================================================== */
+
+/* —— 9.1 明暗衔接 —— */
+.pub-main {
+  /* 内容区从纯白过渡到极浅冷蓝再回来，削弱黑/白硬对比 */
+  background: linear-gradient(180deg, var(--bg) 0%, #edf4fa 40%, var(--bg) 100%);
+}
+.pub-marquee {
+  /* 抵消 .pub-main 的 flex gap，让深色带直接贴住首屏底缘 */
+  margin-top: calc(-1 * clamp(56px, 7.5vw, 104px));
+  border-block: 0;
+  /* 顶色 = 首屏底色，垂直方向再暗半档，衔接处看不出接缝 */
+  background: linear-gradient(180deg, var(--ink) 0%, var(--ink) 46%, #092236 100%);
+  /* 微倾斜 + 两端撑出视口，转出来的斜角藏在视口外 */
+  transform: rotate(-0.9deg);
+  margin-inline: calc(50% - 53vw);
+  width: 106vw;
+  padding-block: 4px;
+}
+/* drift 层：transform 由 JS 写入 --marquee-drift（px），与 track 动画叠加 */
+.pub-marquee-drift {
+  transform: translate3d(var(--marquee-drift, 0px), 0, 0);
+  will-change: transform;
+}
+
+/* —— 9.2 分区内容横向错位入场（X + Y 合成） —— */
+.pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-card,
+.pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-guide-item {
+  opacity: 0;
+  transform: translate3d(var(--enter-x, -46px), 42px, 0);
+  transition: opacity 740ms var(--pub-ease-expo), transform 740ms var(--pub-ease-expo);
+}
+.pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-card:nth-child(even),
+.pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-guide-item:nth-child(even) {
+  --enter-x: 46px;
+}
+.pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-guide-item:nth-child(2) {
+  /* 三栏服务说明：中间一栏走纯纵向，左右两栏走横向，三方向同帧进场 */
+  --enter-x: 0px;
+}
+.pub.is-motion-ready.is-reveal-ready [data-reveal].is-visible .pub-card,
+.pub.is-motion-ready.is-reveal-ready [data-reveal].is-visible .pub-guide-item {
+  opacity: 1;
+  transform: none;
+}
+/* stagger：前 8 个依次错开，横向错位 + 纵向延迟一起形成斜向涟漪 */
+.pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-card:nth-child(2),
+.pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-guide-item:nth-child(2) { transition-delay: 70ms; }
+.pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-card:nth-child(3),
+.pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-guide-item:nth-child(3) { transition-delay: 140ms; }
+.pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-card:nth-child(4) { transition-delay: 210ms; }
+.pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-card:nth-child(5) { transition-delay: 280ms; }
+.pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-card:nth-child(6) { transition-delay: 350ms; }
+.pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-card:nth-child(7) { transition-delay: 420ms; }
+.pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-card:nth-child(8) { transition-delay: 490ms; }
+
+/* —— 9.3 分节标题：左移 + 擦除合成；meta 右移 —— */
+.pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-section-head h2 {
+  transform: translateX(-30px);
+  transition: transform 880ms var(--pub-ease-expo) 120ms;
+}
+.pub.is-motion-ready.is-reveal-ready [data-reveal].is-visible .pub-section-head h2 {
+  transform: none;
+}
+.pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-section-head .meta {
+  opacity: 0;
+  transform: translateX(30px);
+  transition: opacity 700ms var(--pub-ease-expo) 200ms, transform 700ms var(--pub-ease-expo) 200ms;
+}
+.pub.is-motion-ready.is-reveal-ready [data-reveal].is-visible .pub-section-head .meta {
+  opacity: 1;
+  transform: none;
+}
+
+/* —— 9.4 降级：reduce 时不倾斜、不漂移、不错位 —— */
+@media (prefers-reduced-motion: reduce) {
+  .pub-marquee {
+    transform: none;
+    margin-inline: 0;
+    width: auto;
+    margin-top: 0;
+  }
+  .pub-marquee-drift { transform: none !important; }
+  .pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-card,
+  .pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-guide-item,
+  .pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-section-head h2,
+  .pub.is-motion-ready.is-reveal-ready [data-reveal] .pub-section-head .meta {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}

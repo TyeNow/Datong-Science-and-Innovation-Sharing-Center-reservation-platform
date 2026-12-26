@@ -1,0 +1,64 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.dt2c.kechuang'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.dt2c.kechuang"
+        minSdk 24
+        targetSdk 34
+        versionCode 2436
+        versionName "2.4.36"
+        // 站点地址：改成自己的部署域名即可
+        buildConfigField "String", "SITE_URL", "\"https://dt.ty2c.com\""
+    }
+
+    signingConfigs {
+        release {
+            // keystore 由 scripts/build_apk.sh 生成，路径固定便于自动化
+            storeFile file(System.getenv("KC_KEYSTORE") ?: "${rootDir}/kechuang-release.jks")
+            storePassword System.getenv("KC_KEYSTORE_PASS") ?: "kechuang2026"
+            keyAlias System.getenv("KC_KEY_ALIAS") ?: "kechuang"
+            keyPassword System.getenv("KC_KEY_PASS") ?: "kechuang2026"
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-debug"
+        }
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.release
+        }
+    }
+
+    buildFeatures {
+        // BuildConfig 里带了 SITE_URL，AGP 8 需要显式开启
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        resources {
+            excludes += ['META-INF/*']
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.webkit:webkit:1.11.0'
+    implementation 'com.google.android.material:material:1.12.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+}

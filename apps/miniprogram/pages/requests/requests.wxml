@@ -1,0 +1,85 @@
+<view class="page">
+  <view class="head">
+    <text class="head-title">我的实验</text>
+    <view class="meta" wx:if="{{loggedIn}}">
+      待审 {{counts.pending}} 项 · 已通过 {{counts.approved}} 项
+    </view>
+  </view>
+
+  <empty-state wx:if="{{!loggedIn}}" text="登录后查看你的预约与申请" actionText="去登录" bind:action="goLogin" />
+
+  <block wx:else>
+    <view class="tabs">
+      <view class="tab {{tab === 'upcoming' ? 'tab-on' : ''}}" data-tab="upcoming" bindtap="switchTab">
+        进行中 ({{upcoming.length}})
+      </view>
+      <view class="tab {{tab === 'history' ? 'tab-on' : ''}}" data-tab="history" bindtap="switchTab">
+        已结束 ({{history.length}})
+      </view>
+    </view>
+
+    <empty-state wx:if="{{loading}}" loading="{{true}}" />
+    <empty-state wx:elif="{{error}}" text="{{error}}" actionText="重新加载" bind:action="load" />
+
+    <block wx:else>
+      <view
+        wx:for="{{tab === 'upcoming' ? upcoming : history}}"
+        wx:key="id"
+        class="card item"
+        data-id="{{item.id}}"
+        data-kind="{{item.kind}}"
+        bindtap="goDetail"
+      >
+        <view class="item-head">
+          <view class="item-title-wrap">
+            <text class="item-kind">{{item.kind === 'request' ? '自主实验' : item.source_text}}</text>
+            <text class="item-title">{{item.title_text}}</text>
+          </view>
+          <status-tag status="{{item.status}}" reasonType="{{item.reason_type || item.reject_reason_code}}" />
+        </view>
+        <view class="meta item-line">{{item.place}}</view>
+        <view class="meta item-line" wx:if="{{item.period_text}}">节次：{{item.period_text}}</view>
+        <view class="meta item-line" wx:if="{{item.date_text}}">{{item.date_text}}</view>
+
+        <view class="warn" wx:if="{{item.status === 'rejected'}}">
+          驳回原因：{{item.reject_reason || item.reject_reason_detail || item.comment || '未填写，请联系实验员'}}
+        </view>
+        <view class="warn warn-sla" wx:if="{{item.overdue}}">已超过 2 个工作日反馈期限，实验员会尽快处理</view>
+
+        <view class="actions">
+          <button
+            wx:if="{{item.kind === 'request' && item.status === 'pending'}}"
+            class="btn btn-sm btn-danger"
+            data-id="{{item.id}}"
+            catchtap="withdraw"
+          >
+            撤回
+          </button>
+          <button
+            wx:if="{{item.kind === 'reservation' && item.status === 'pending'}}"
+            class="btn btn-sm btn-danger"
+            data-id="{{item.id}}"
+            catchtap="cancelReservation"
+          >
+            取消预约
+          </button>
+        </view>
+      </view>
+
+      <!-- WXML 表达式不支持在括号结果后取属性，也不建议组合逻辑；用嵌套判断只留数据路径比较 -->
+      <block wx:if="{{tab === 'upcoming'}}">
+        <empty-state wx:if="{{upcoming.length === 0}}" text="还没有进行中的实验，去申请一个吧" />
+      </block>
+      <block wx:if="{{tab === 'history'}}">
+        <empty-state wx:if="{{history.length === 0}}" text="这里会保留已结束的记录" />
+      </block>
+    </block>
+  </block>
+
+  <view class="quick-bar" wx:if="{{loggedIn}}">
+    <button class="btn btn-ghost quick-btn" bindtap="goNewRequest">自主实验申请</button>
+    <button class="btn quick-btn" bindtap="goBooking">预约实验室</button>
+  </view>
+
+  <view class="safe-bottom"></view>
+</view>

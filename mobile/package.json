@@ -1,0 +1,15 @@
+{
+  "name": "kechuang-mobile",
+  "version": "2.4.36",
+  "private": true,
+  "description": "大同科创共享中心预约平台 · iOS 原生工程生成",
+  "scripts": {
+    "sync:ios": "cap sync ios",
+    "add:ios": "cap add ios"
+  },
+  "dependencies": {
+    "@capacitor/cli": "^8.6.2",
+    "@capacitor/core": "^8.6.2",
+    "@capacitor/ios": "^8.6.2"
+  }
+}

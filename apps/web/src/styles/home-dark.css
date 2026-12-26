@@ -1,0 +1,1071 @@
+/* ==========================================================================
+   V2.4.40 · 个性化主题层：全站深色 / 开场动画 / 成果横滚 / 楼层分组 / 光标轨迹 / 页脚动效
+   --------------------------------------------------------------------------
+   这一层接在 home-premium.css（版式）与 home-motion.css（动效）之后，
+   只做「皮」与「新交互」，不改前两层的结构定义，便于独立回滚：
+   直接删掉 main.tsx 里对本文件的 import 即可退回浅色版。
+
+   硬约束（与前两层一致）：
+   1. 所有选择器以 .pub 开头，绝不外溢到后台 / 登录 / 详情页。
+   2. 不请求任何外部字体与图片：页脚大字用系统衬线族，字带用本地 IBM Plex Mono。
+   3. 动效全部门控在 .is-motion-ready / .is-intro-ready 之后，
+      prefers-reduced-motion: reduce 时一律静态可见。
+   4. 深色只改颜色与层级，不改排版节奏，内容与信息结构 100% 不变。
+   ========================================================================== */
+
+/* V2.4.41：页脚大字专用衬线 —— 思源宋体 SemiBold 的 8 字子集（2.2KB，
+   仅含「大同科创共享中心」），本地托管零外链。系统宋体降级链兜底。 */
+@font-face {
+  font-family: 'Datong Serif';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/noto-serif-sc-pub-600.woff2') format('woff2');
+}
+
+/* ==========================================================================
+   1. 全站深色：把 --bg / --surface / --fg 一族在 .pub 作用域内整体反转
+   ========================================================================== */
+.pub {
+  /* V2.4.42 配色重做：原来的强调色是高亮荧光蓝，深底上大面积出现会「扎眼」。
+     新方案整体降低饱和度、提高明度一致性：
+       底色   #0b0f14  → 中性偏冷的墨黑（原 #050b13 蓝味偏重，长时间看会发闷）
+       面板   #121821 / #161d27  两档
+       文字   #e6e9ee 近白但带极淡暖调（纯白在深底上反而刺眼）
+       强调   #8fb3c9 雾青（低饱和），#d8c3a5 暖砂（点睛，只用于极少位置）
+     两个强调色明度接近、饱和度都低于 30%，放在一起不打架，也不会抢正文。 */
+  --bg: #0b0f14;
+  --surface: #121821;
+  --fg: #e6e9ee;
+  --muted: #93a1b0;
+  --border: #1e2833;
+  --hair: #1a232d;
+  --hair-hover: #2b3846;
+  --hair-strong: #243039;
+
+  /* 深色下的卡片底与分隔线 */
+  --pub-card: #121821;
+  --pub-card-2: #161d27;
+  --pub-line: rgba(170, 190, 210, 0.12);
+  --pub-line-strong: rgba(170, 190, 210, 0.22);
+  --pub-glow: rgba(143, 179, 201, 0.14);
+
+  /* 强调色：雾青 + 暖砂，低饱和不刺眼 */
+  --ink-accent: #8fb3c9;
+  --ink-accent-2: #cfe0ea;
+  --pub-warm: #d8c3a5;
+
+  /* 页脚衬线大字：专用子集 webfont，按平台衬线族降级 */
+  --pub-serif: "Datong Serif", "Songti SC", "STSong", "SimSun", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif;
+
+  background: var(--bg);
+  color: var(--fg);
+}
+
+/* 首屏底色：以墨黑打底，只留两层极淡冷光，不再用高饱和蓝 */
+.pub .pub-intro {
+  background:
+    radial-gradient(1200px 680px at 76% 8%, rgba(92, 124, 148, 0.18), transparent 68%),
+    radial-gradient(900px 520px at 8% 92%, rgba(58, 82, 104, 0.2), transparent 72%),
+    linear-gradient(180deg, #0d1218 0%, #090d12 100%);
+}
+.pub .pub-header {
+  background: linear-gradient(180deg, rgba(11, 15, 20, 0.92), rgba(11, 15, 20, 0.68));
+  border-bottom: 1px solid transparent;
+}
+.pub .pub-header.is-scrolled {
+  background: rgba(11, 15, 20, 0.9);
+  border-bottom-color: var(--pub-line);
+  backdrop-filter: blur(14px) saturate(1.1);
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+}
+
+/* —— 顶栏下滑收缩：84px → 58px，logo / 品牌字 / 按钮同步收一档 ——
+   只改已存在的元素尺寸，不动 DOM 与阅读顺序。
+   注意：premium 层并**没有**给 .pub-header 设 position，这里补上 sticky + 层级，
+   否则下滑时顶栏会跟着滚走，「固定 + 收缩」就不成立。 */
+.pub .pub-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  transition: min-height 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 280ms var(--ease-standard),
+    border-color 280ms var(--ease-standard),
+    box-shadow 280ms var(--ease-standard),
+    transform 460ms var(--pub-ease-expo);
+}
+.pub .pub-header.is-scrolled {
+  min-height: 58px;
+}
+.pub .pub-header .pub-logo {
+  height: 40px;
+  transition: height 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pub .pub-header.is-scrolled .pub-logo {
+  height: 30px;
+}
+.pub .pub-header .pub-brand-name {
+  transition: font-size 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    letter-spacing 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease;
+}
+.pub .pub-header.is-scrolled .pub-brand-name {
+  font-size: var(--text-sm);
+  letter-spacing: 0.03em;
+}
+.pub .pub-header .pub-nav-link {
+  transition: color var(--motion-fast) ease, padding 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pub .pub-header.is-scrolled .pub-nav-link {
+  padding-block: 6px;
+}
+.pub .pub-header .ant-btn {
+  transition: height 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    line-height 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    padding-inline 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pub .pub-header.is-scrolled .ant-btn:not(.ant-btn-sm) {
+  height: 34px;
+  line-height: 32px;
+  padding-inline: 14px;
+  font-size: var(--text-sm);
+}
+/* 收缩后顶栏下缘出现一条高光细线，强化「吸附」的物理感 */
+.pub .pub-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(207, 224, 234, 0.45), transparent);
+  opacity: 0;
+  transition: opacity 320ms ease;
+  pointer-events: none;
+}
+.pub .pub-header.is-scrolled::after {
+  opacity: 1;
+}
+/* 移动端：副导航要贴着收缩后的顶栏，所以 top 也要跟着走 */
+@media (max-width: 900px) {
+  .pub .pub-subnav {
+    top: var(--pub-head-h);
+  }
+}
+/* 移动端不做尺寸收缩（触控目标不能变小），只保留毛玻璃 */
+@media (max-width: 900px) {
+  .pub .pub-header.is-scrolled {
+    min-height: var(--pub-head-h);
+  }
+  .pub .pub-header.is-scrolled .pub-logo {
+    height: 40px;
+  }
+  .pub .pub-header.is-scrolled .ant-btn:not(.ant-btn-sm) {
+    height: 40px;
+    line-height: 38px;
+  }
+}
+
+/* V2.4.41：覆盖 motion 层遗留的浅蓝渐变 —— 那条 #edf4fa 在深色页上
+   形成「中间一块浅色、两侧纯黑」的割裂（用户截图的黑边根因）。
+   全程深色、明度只做极轻起伏，main 与两侧页面底无缝顺色。 */
+.pub .pub-main {
+  background: linear-gradient(180deg, var(--bg) 0%, #11171f 38%, #0e141b 62%, var(--bg) 100%);
+}
+
+/* —— V2.4.41 分节转场：节头进入视口时，标题下横线从左向右展开，序号淡入 —— */
+.pub .pub-section-head {
+  position: relative;
+  padding-bottom: 18px;
+  margin-bottom: clamp(18px, 2.4vw, 30px);
+}
+.pub .pub-section-head::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: min(220px, 30%);
+  background: linear-gradient(90deg, var(--ink-accent-2), rgba(143, 179, 201, 0));
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 900ms var(--pub-ease-expo) 140ms;
+}
+.pub.is-reveal-ready .pub-section.is-visible .pub-section-head::after {
+  transform: scaleX(1);
+}
+
+/* 浅色卡片 / 白底块统一换成深色玻璃，保留左侧高光线 */
+.pub .pub-card,
+.pub .pub-guide,
+.pub .pub-steps li,
+.pub .pub-stats > div {
+  background: linear-gradient(180deg, var(--pub-card-2), var(--pub-card));
+  border-color: var(--pub-line);
+  color: var(--fg);
+  box-shadow: none;
+}
+.pub .pub-card:hover {
+  border-color: var(--pub-line-strong);
+  background: linear-gradient(180deg, #1a222d, #121821);
+}
+.pub .pub-guide {
+  border-block: 1px solid var(--pub-line);
+}
+.pub .pub-guide-item + .pub-guide-item {
+  border-left-color: var(--pub-line);
+}
+.pub .pub-section-head h2,
+.pub .pub-card h3,
+.pub .pub-steps h3,
+.pub .pub-footer-title {
+  color: var(--fg);
+}
+.pub .pub-card-sub,
+.pub .pub-card-meta,
+.pub .pub-steps p,
+.pub .pub-guide-item p,
+.pub .pub-section-head .meta,
+.pub .pub-footer-col p,
+.pub .pub-footer-bottom,
+.pub .pub-floor-summary,
+.pub .pub-rail-hint {
+  color: var(--muted);
+}
+.pub .pub-stats strong {
+  color: var(--ink-accent-2);
+}
+.pub .pub-empty {
+  background: var(--pub-card);
+  border-color: var(--pub-line);
+  color: var(--muted);
+}
+.pub .pub-empty p {
+  color: var(--fg);
+}
+.pub .pub-alert {
+  background: rgba(180, 83, 9, 0.16);
+  border-color: rgba(245, 211, 138, 0.32);
+  color: #f0c987;
+}
+.pub .pub-lab-nav {
+  background: rgba(5, 11, 19, 0.72);
+  border-color: var(--pub-line-strong);
+  color: var(--fg);
+}
+.pub .pub-showcase-go {
+  color: var(--ink-accent);
+}
+.pub .pub-remaining {
+  background: rgba(143, 179, 201, 0.12);
+  color: var(--ink-accent-2);
+}
+.pub .pub-remaining.low {
+  background: rgba(194, 65, 12, 0.2);
+  color: #f0a883;
+}
+/* 首屏主按钮在深底上改为浅色实心，形成唯一的高对比落点 */
+.pub .pub-cta--primary {
+  background: #eaf4fb;
+  color: #061424;
+  border-color: transparent;
+}
+.pub .pub-cta--ghost {
+  color: var(--fg);
+  border-color: var(--pub-line-strong);
+}
+/* 页脚整体沉到比页面底色更深一档，收住整页 */
+.pub .pub-footer {
+  background: #03080f;
+  border-top: 1px solid var(--pub-line);
+}
+.pub .pub-footer-col h3,
+.pub .pub-footer-col a {
+  color: var(--fg);
+}
+.pub .pub-footer-motto {
+  color: var(--ink-accent);
+}
+
+/* ==========================================================================
+   1.5 V2.4.42 首屏波纹线条 / 故障文字 / 主题切换
+   ========================================================================== */
+
+/* —— 波纹线条：铺满首屏，压在装饰层之上、文案之下 —— */
+.pub .pub-waves {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0.62;
+  transition: opacity 500ms ease;
+}
+.pub .pub-waves svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pub .pub-waves svg path {
+  fill: none;
+  stroke: rgba(158, 196, 222, 0.4);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+/* 首屏文字与按钮始终压在波纹之上 */
+.pub .pub-intro > *:not(.pub-waves):not(.pub-stage-art) {
+  position: relative;
+  z-index: 2;
+}
+.pub.is-light .pub-waves svg path {
+  stroke: rgba(46, 78, 110, 0.2);
+}
+
+/* —— 故障文字：三层叠印 + 低频随机触发 —— */
+.pub .pub-glitch {
+  position: relative;
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.42em;
+  color: var(--ink-accent-2);
+  text-transform: uppercase;
+  user-select: none;
+}
+.pub .pub-glitch-real {
+  position: relative;
+  z-index: 2;
+}
+.pub .pub-glitch-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.pub .pub-glitch-layer--r {
+  color: #ff4d6d;
+  mix-blend-mode: screen;
+}
+.pub .pub-glitch-layer--c {
+  color: #38e8ff;
+  mix-blend-mode: screen;
+}
+.pub.is-light .pub-glitch-layer--r,
+.pub.is-light .pub-glitch-layer--c {
+  mix-blend-mode: multiply;
+}
+.pub .pub-glitch.is-glitching .pub-glitch-layer--r {
+  opacity: 0.85;
+  animation: pub-glitch-shift-r 260ms steps(2, end) 2;
+}
+.pub .pub-glitch.is-glitching .pub-glitch-layer--c {
+  opacity: 0.7;
+  animation: pub-glitch-shift-c 300ms steps(2, end) 2;
+}
+.pub .pub-glitch.is-glitching .pub-glitch-real {
+  animation: pub-glitch-cut 300ms steps(1, end) 2;
+}
+@keyframes pub-glitch-shift-r {
+  0% { transform: translate3d(-2px, 1px, 0); clip-path: inset(12% 0 58% 0); }
+  50% { transform: translate3d(2px, -1px, 0); clip-path: inset(62% 0 8% 0); }
+  100% { transform: translate3d(-1px, 0, 0); clip-path: inset(28% 0 40% 0); }
+}
+@keyframes pub-glitch-shift-c {
+  0% { transform: translate3d(2px, -1px, 0); clip-path: inset(44% 0 26% 0); }
+  50% { transform: translate3d(-3px, 1px, 0); clip-path: inset(6% 0 72% 0); }
+  100% { transform: translate3d(1px, 1px, 0); clip-path: inset(70% 0 4% 0); }
+}
+@keyframes pub-glitch-cut {
+  0% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(-1.5px, 0, 0); opacity: 0.72; }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+/* —— 主题切换按钮：紧跟在一键登录之后 —— */
+.pub .pub-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: 10px;
+  padding: 0 14px;
+  height: 40px;
+  border: 1px solid var(--pub-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background-color 240ms ease, border-color 240ms ease, color 240ms ease,
+    transform 300ms var(--pub-ease-expo);
+}
+.pub .pub-theme-toggle:hover {
+  border-color: var(--ink-accent);
+  color: var(--ink-accent-2);
+  background: rgba(255, 255, 255, 0.04);
+  transform: translateY(-1px);
+}
+.pub .pub-theme-icon {
+  display: inline-flex;
+  transition: transform 500ms var(--pub-ease-expo);
+}
+.pub .pub-theme-toggle:hover .pub-theme-icon {
+  transform: rotate(35deg);
+}
+
+/* ==========================================================================
+   2. 开场动画（首屏第一印象）
+   幕布向上掀起 + 字符起立 + 装饰环展开，三段错时
+   ========================================================================== */
+.pub-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background:
+    radial-gradient(900px 520px at 50% 42%, rgba(38, 118, 176, 0.22), transparent 68%),
+    #0b0f14;
+  transform-origin: 50% 0%;
+  transition: transform 1050ms cubic-bezier(0.86, 0, 0.07, 1), opacity 700ms ease 320ms;
+  pointer-events: none;
+}
+.pub.is-intro-ready .pub-curtain {
+  transform: translate3d(0, -101%, 0);
+  opacity: 0;
+}
+/* 幕布中央一道细线，掀开前先亮一下，像快门 */
+.pub-curtain::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  width: 132px;
+  height: 1px;
+  transform: translate(-50%, 0) scaleX(0);
+  background: linear-gradient(90deg, transparent, var(--ink-accent), transparent);
+  animation: pub-curtain-line 820ms cubic-bezier(0.19, 1, 0.22, 1) 120ms forwards;
+}
+@keyframes pub-curtain-line {
+  to { transform: translate(-50%, 0) scaleX(1); }
+}
+/* 首屏装饰环：随幕布一起展开 */
+.pub .pub-intro .pub-art-ring {
+  transform: scale(0.82);
+  opacity: 0;
+  transition: transform 1400ms cubic-bezier(0.19, 1, 0.22, 1) 260ms, opacity 900ms ease 260ms;
+}
+.pub.is-intro-ready .pub-intro .pub-art-ring {
+  transform: scale(1);
+  opacity: 1;
+}
+.pub .pub-intro .pub-eyebrow,
+.pub .pub-intro .pub-heritage,
+.pub .pub-intro .pub-intro-actions,
+.pub .pub-intro .pub-scroll-cue {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 780ms ease, transform 780ms cubic-bezier(0.19, 1, 0.22, 1);
+}
+.pub.is-intro-ready .pub-intro .pub-eyebrow { opacity: 1; transform: none; transition-delay: 620ms; }
+.pub.is-intro-ready .pub-intro .pub-heritage { opacity: 1; transform: none; transition-delay: 760ms; }
+.pub.is-intro-ready .pub-intro .pub-intro-actions { opacity: 1; transform: none; transition-delay: 880ms; }
+.pub.is-intro-ready .pub-intro .pub-scroll-cue { opacity: 1; transform: none; transition-delay: 1000ms; }
+
+/* ==========================================================================
+   3. 指针轨迹：两颗不同阻尼的圆点 + 光斑，只做视觉，不拦截事件
+   ========================================================================== */
+.pub-cursor {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+.pub.is-pointer-on .pub-cursor {
+  opacity: 1;
+}
+.pub-cursor-dot,
+.pub-cursor-trail {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 50%;
+  will-change: transform;
+}
+.pub-cursor-dot {
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  background: var(--ink-accent-2);
+  box-shadow: 0 0 14px rgba(207, 224, 234, 0.55);
+}
+.pub-cursor-trail {
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  border: 1px solid rgba(207, 224, 234, 0.36);
+  background: radial-gradient(circle, rgba(143, 179, 201, 0.14), transparent 68%);
+  transition: width 260ms ease, height 260ms ease, margin 260ms ease, background-color 260ms ease;
+}
+/* 悬停到可点元素时，外圈放大并变实，给出明确的「可点」反馈 */
+.pub.is-cursor-active .pub-cursor-trail {
+  width: 62px;
+  height: 62px;
+  margin: -31px 0 0 -31px;
+  border-color: rgba(207, 224, 234, 0.6);
+  background: radial-gradient(circle, rgba(143, 179, 201, 0.2), transparent 70%);
+}
+
+/* ==========================================================================
+   4. 成果区：横向滚动轨道
+   —— 滚轮纵向输入转换为横向位移（wheel → scrollLeft），Shift + 滚轮翻倍
+   —— 右侧渐隐提示还有内容；卡片 snap 对齐
+   ========================================================================== */
+/* V2.4.42 横滚舞台：外层撑高、内层 sticky，纵向滚动进度直接驱动 translateX。
+   高度由 JS 按「一屏 + 轨道溢出宽度」写入；未启用 JS 时兜底为原生横向滚动。 */
+.pub .pub-rail-stage {
+  position: relative;
+}
+.pub .pub-rail-viewport {
+  position: sticky;
+  top: calc(var(--pub-head-h) + 18px);
+  overflow: hidden;
+}
+.pub .pub-rail {
+  display: flex;
+  gap: 22px;
+  grid-auto-flow: initial;
+  padding: 4px 2px 22px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 94%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0, #000 94%, transparent 100%);
+  scrollbar-width: thin;
+  scrollbar-color: var(--pub-line-strong) transparent;
+  will-change: transform;
+}
+/* JS 接管后隐藏原生滚动条与吸附，避免两套机制打架 */
+.pub.is-motion-ready .pub-rail-stage[data-distance]:not([data-distance='0']) .pub-rail {
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+.pub.is-motion-ready .pub-rail-stage[data-distance]:not([data-distance='0']) .pub-rail::-webkit-scrollbar {
+  display: none;
+}
+.pub .pub-rail > * {
+  /* 一屏约放 2.6 张，露出第三张的一角，天然提示「还有」 */
+  flex: 0 0 clamp(320px, 38vw, 560px);
+  min-width: 0;
+  max-width: none;
+  scroll-snap-align: start;
+}
+.pub .pub-rail::-webkit-scrollbar {
+  height: 6px;
+}
+.pub .pub-rail::-webkit-scrollbar-thumb {
+  background: var(--pub-line-strong);
+  border-radius: 4px;
+}
+.pub .pub-rail::-webkit-scrollbar-track {
+  background: transparent;
+}
+.pub-rail-hint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+.pub-rail-hint i {
+  font-style: normal;
+  animation: pub-rail-arrow 2.2s ease-in-out infinite;
+}
+@keyframes pub-rail-arrow {
+  0%, 100% { transform: translateX(0); opacity: 0.5; }
+  50% { transform: translateX(8px); opacity: 1; }
+}
+
+/* ==========================================================================
+   5. 实验室楼层分组：V2.4.41 改为左右两栏（左楼层导航 / 右实验室网格）
+   ========================================================================== */
+.pub-labs-split {
+  display: grid;
+  grid-template-columns: minmax(220px, 264px) minmax(0, 1fr);
+  gap: clamp(24px, 3vw, 44px);
+  align-items: start;
+}
+.pub-floor-nav {
+  position: sticky;
+  top: calc(var(--pub-head-h) + 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pub-floor-nav-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--pub-line);
+  border-radius: 14px;
+  background: var(--pub-card);
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition: color 240ms ease, border-color 240ms ease, background-color 240ms ease,
+    transform 320ms var(--pub-ease-expo);
+}
+/* 左侧指示条：选中 / 悬停时升起 */
+.pub-floor-nav-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: linear-gradient(180deg, var(--ink-accent), var(--ink-accent-2));
+  transform: scaleY(0);
+  transform-origin: 50% 100%;
+  transition: transform 360ms var(--pub-ease-expo);
+}
+.pub-floor-nav-item:hover {
+  color: var(--fg);
+  border-color: var(--pub-line-strong);
+  transform: translateX(4px);
+}
+.pub-floor-nav-item.is-active {
+  color: var(--fg);
+  border-color: var(--pub-line-strong);
+  background: linear-gradient(180deg, var(--pub-card-2), var(--pub-card));
+}
+.pub-floor-nav-item.is-active::before,
+.pub-floor-nav-item:hover::before {
+  transform: scaleY(1);
+}
+.pub-floor-nav-index {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  opacity: 0.55;
+}
+.pub-floor-nav-item.is-active .pub-floor-nav-index {
+  opacity: 1;
+  color: var(--ink-accent-2);
+}
+.pub-floor-nav-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pub-floor-nav-text .pub-floor-name {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.pub-floor-note {
+  font-size: 0.74rem;
+  opacity: 0.7;
+}
+.pub-floor-count {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(143, 179, 201, 0.14);
+}
+.pub-floor-nav-item.is-active .pub-floor-count {
+  color: #0b0f14;
+  background: var(--ink-accent-2);
+}
+.pub-floor-panel {
+  min-width: 0;
+}
+.pub-floor-summary {
+  margin: 0 0 16px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+}
+/* 切层时网格重排，用淡入避免元素「跳一下」 */
+.pub .pub-labs {
+  transition: opacity 260ms ease;
+}
+
+/* ==========================================================================
+   6. 页脚：衬线大字逐字升起 + 一行英文跑带 + 栏目渐显
+   ========================================================================== */
+.pub-footer-big {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.04em;
+  margin: 0 0 clamp(18px, 2.4vw, 34px);
+  padding: 0 4vw;
+  font-family: var(--pub-serif);
+  font-size: clamp(2.4rem, 8.4vw, 7.2rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(170, 190, 210, 0.38);
+  user-select: none;
+}
+.pub-footer-char {
+  display: inline-block;
+}
+.pub.is-motion-ready.is-reveal-ready .pub-footer-big .pub-footer-char {
+  opacity: 0;
+  transform: translate3d(0, 60%, 0);
+  transition: opacity 700ms var(--pub-ease-expo), transform 900ms var(--pub-ease-expo);
+  transition-delay: calc(var(--i, 0) * 60ms);
+}
+.pub.is-motion-ready.is-reveal-ready .pub-footer.is-visible .pub-footer-char {
+  opacity: 1;
+  transform: none;
+}
+/* 最后两字填实，做成「描边 → 填色」的收尾 */
+.pub.is-motion-ready.is-reveal-ready .pub-footer.is-visible .pub-footer-char:nth-last-child(-n + 2) {
+  color: rgba(216, 195, 165, 0.92);
+  -webkit-text-stroke: 0;
+  transition-delay: calc((9 - var(--i, 0)) * 60ms + 700ms);
+}
+
+.pub-footer-marquee {
+  overflow: hidden;
+  border-block: 1px solid var(--pub-line);
+  padding: 10px 0;
+  margin-bottom: clamp(28px, 4vw, 52px);
+}
+.pub-footer-marquee-track {
+  display: flex;
+  width: max-content;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.3em;
+  white-space: nowrap;
+  color: rgba(170, 190, 210, 0.45);
+  animation: pub-marquee-scroll 46s linear infinite;
+}
+.pub-footer-marquee:hover .pub-footer-marquee-track {
+  animation-play-state: paused;
+}
+
+.pub.is-motion-ready.is-reveal-ready .pub-footer .pub-footer-col,
+.pub.is-motion-ready.is-reveal-ready .pub-footer .pub-footer-bottom {
+  opacity: 0;
+  transform: translateY(22px);
+  transition: opacity 760ms ease, transform 760ms var(--pub-ease-expo);
+}
+.pub.is-motion-ready.is-reveal-ready .pub-footer.is-visible .pub-footer-col,
+.pub.is-motion-ready.is-reveal-ready .pub-footer.is-visible .pub-footer-bottom {
+  opacity: 1;
+  transform: none;
+}
+.pub.is-motion-ready.is-reveal-ready .pub-footer.is-visible .pub-footer-col:nth-child(3) { transition-delay: 100ms; }
+.pub.is-motion-ready.is-reveal-ready .pub-footer.is-visible .pub-footer-col:nth-child(4) { transition-delay: 180ms; }
+.pub.is-motion-ready.is-reveal-ready .pub-footer.is-visible .pub-footer-bottom { transition-delay: 300ms; }
+
+/* ==========================================================================
+   7. 动效开关（滚轮横滚 / 光标 / 动画）—— 仅桌面启用
+   ========================================================================== */
+@media (max-width: 900px) {
+  .pub-cursor { display: none; }
+  /* 两栏 → 单栏：楼层导航横排在上、网格在下 */
+  .pub-labs-split {
+    grid-template-columns: 1fr;
+  }
+  .pub-floor-nav {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .pub-floor-nav-item {
+    grid-template-columns: auto auto auto;
+    padding: 9px 12px;
+    border-radius: 999px;
+  }
+  .pub-floor-nav-item::before {
+    display: none;
+  }
+  .pub-floor-nav-text .pub-floor-note {
+    display: none;
+  }
+  .pub-floor-nav-item:hover {
+    transform: none;
+  }
+  .pub .pub-rail {
+    gap: 14px;
+    /* 触屏用原生滑动，不要 mask 遮挡最后一个卡片的边缘 */
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .pub-footer-big {
+    -webkit-text-stroke-width: 0.8px;
+  }
+  .pub-floor-nav-item {
+    padding: 11px 13px;
+  }
+}
+
+/* ==========================================================================
+   8. reduce：全部退回静态，不留隐藏态
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .pub-curtain { display: none; }
+  .pub-cursor { display: none; }
+  /* 转场线降级为常显 */
+  .pub .pub-section-head::after { transform: scaleX(1) !important; transition: none !important; }
+  .pub .pub-rail { scroll-behavior: auto; }
+  .pub-rail-hint i { animation: none !important; }
+  .pub-footer-marquee-track { animation: none !important; }
+  .pub .pub-intro .pub-art-ring,
+  .pub .pub-intro .pub-eyebrow,
+  .pub .pub-intro .pub-heritage,
+  .pub .pub-intro .pub-intro-actions,
+  .pub .pub-intro .pub-scroll-cue,
+  .pub.is-motion-ready.is-reveal-ready .pub-footer-big .pub-footer-char,
+  .pub.is-motion-ready.is-reveal-ready .pub-footer .pub-footer-col,
+  .pub.is-motion-ready.is-reveal-ready .pub-footer .pub-footer-bottom {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   9. V2.4.42 浅色主题（.pub.is-light）
+   --------------------------------------------------------------------------
+   只换变量与少数必须单独处理的面（首屏、页脚、卡片底），排版与动效一字不动，
+   所以两套主题是同一份骨架的两个皮，切换不会出现布局跳动。
+   浅色配色同样走「低饱和」路线：米白底 + 墨蓝字 + 雾青强调，
+   刻意避开纯白 #fff（大面积纯白在强光环境刺眼）与纯黑正文。
+   ========================================================================== */
+.pub.is-light {
+  --bg: #f4f2ee;
+  --surface: #ffffff;
+  --fg: #17202a;
+  --muted: #5d6a78;
+  --border: #e0ded8;
+  --hair: #e7e4de;
+  --hair-hover: #c9d3dc;
+  --hair-strong: #d3d8de;
+
+  --pub-card: #ffffff;
+  --pub-card-2: #faf9f6;
+  --pub-line: rgba(30, 48, 68, 0.12);
+  --pub-line-strong: rgba(30, 48, 68, 0.22);
+  --pub-glow: rgba(58, 96, 124, 0.1);
+
+  --ink-accent: #3f6b85;
+  --ink-accent-2: #2a4f66;
+  --pub-warm: #a8845c;
+  --pub-focus: #2a4f66;
+
+  background: var(--bg);
+  color: var(--fg);
+}
+
+/* 首屏：米白底 + 极淡冷雾，保留沉浸感但整体提亮 */
+.pub.is-light .pub-intro {
+  background:
+    radial-gradient(1100px 620px at 78% 6%, rgba(122, 156, 180, 0.2), transparent 68%),
+    radial-gradient(900px 520px at 6% 94%, rgba(168, 148, 118, 0.14), transparent 72%),
+    linear-gradient(180deg, #f7f5f1 0%, #efece6 100%);
+}
+.pub.is-light .pub-header {
+  background: linear-gradient(180deg, rgba(244, 242, 238, 0.92), rgba(244, 242, 238, 0.7));
+}
+.pub.is-light .pub-header.is-scrolled {
+  background: rgba(244, 242, 238, 0.9);
+}
+/* 顶栏 logo 是白色版，浅色底上要换成反相（滤镜零额外请求） */
+.pub.is-light .pub-logo {
+  filter: invert(1) brightness(0.32);
+}
+.pub.is-light .pub-brand-name,
+.pub.is-light .pub-nav-link,
+.pub.is-light .pub-user {
+  color: var(--fg);
+}
+.pub.is-light .pub-nav-link.is-active {
+  color: var(--ink-accent);
+}
+
+/* 内容区底色：极轻的暖灰渐变，与两侧页面底顺色 */
+.pub.is-light .pub-main {
+  background: linear-gradient(180deg, var(--bg) 0%, #f8f7f4 38%, #f3f1ec 62%, var(--bg) 100%);
+}
+
+/* 跑马灯带在浅色下改深墨蓝，作为「深色分隔条」保留节奏 */
+.pub.is-light .pub-marquee {
+  background: linear-gradient(180deg, #1b2733 0%, #16212b 46%, #101820 100%);
+}
+
+/* 卡片：白底 + 细边框 + 极轻投影，不用大面积灰 */
+.pub.is-light .pub-card,
+.pub.is-light .pub-guide,
+.pub.is-light .pub-steps li,
+.pub.is-light .pub-stats > div,
+.pub.is-light .pub-empty {
+  background: #ffffff;
+  border-color: var(--pub-line);
+  color: var(--fg);
+  box-shadow: 0 1px 2px rgba(20, 32, 44, 0.04), 0 8px 22px rgba(20, 32, 44, 0.04);
+}
+.pub.is-light .pub-card:hover {
+  background: #ffffff;
+  border-color: var(--pub-line-strong);
+  box-shadow: 0 2px 6px rgba(20, 32, 44, 0.06), 0 14px 34px rgba(20, 32, 44, 0.07);
+}
+.pub.is-light .pub-guide {
+  border-block: 1px solid var(--pub-line);
+}
+.pub.is-light .pub-floor-nav-item {
+  background: #ffffff;
+  border-color: var(--pub-line);
+}
+.pub.is-light .pub-floor-nav-item.is-active {
+  background: #ffffff;
+  border-color: var(--pub-line-strong);
+  box-shadow: 0 8px 22px rgba(20, 32, 44, 0.06);
+}
+.pub.is-light .pub-floor-nav-item.is-active .pub-floor-count {
+  color: #ffffff;
+  background: var(--ink-accent);
+}
+.pub.is-light .pub-section-head h2,
+.pub.is-light .pub-card h3,
+.pub.is-light .pub-steps h3,
+.pub.is-light .pub-footer-title,
+.pub.is-light .pub-empty p {
+  color: var(--fg);
+}
+.pub.is-light .pub-card-sub,
+.pub.is-light .pub-card-meta,
+.pub.is-light .pub-steps p,
+.pub.is-light .pub-guide-item p,
+.pub.is-light .pub-section-head .meta,
+.pub.is-light .pub-footer-col p,
+.pub.is-light .pub-footer-bottom,
+.pub.is-light .pub-floor-summary,
+.pub.is-light .pub-rail-hint {
+  color: var(--muted);
+}
+.pub.is-light .pub-alert {
+  background: #fdf6e8;
+  border-color: #ecd9b0;
+  color: #6b5423;
+}
+.pub.is-light .safety-note {
+  background: #fdf6e8;
+  border-color: #ecd9b0;
+  color: #6b5423;
+}
+
+/* 页脚：浅色下用深墨底做收尾，和跑马灯带呼应 */
+.pub.is-light .pub-footer {
+  background: #131a22;
+  color: #e6e9ee;
+}
+.pub.is-light .pub-footer-title,
+.pub.is-light .pub-footer-col h4 {
+  color: #e6e9ee;
+}
+.pub.is-light .pub-footer-col p,
+.pub.is-light .pub-footer-bottom {
+  color: #93a1b0;
+}
+.pub.is-light .pub-footer-big {
+  -webkit-text-stroke: 1px rgba(214, 226, 236, 0.34);
+}
+.pub.is-light .pub-footer-char {
+  color: transparent;
+}
+.pub.is-light .pub-footer.is-visible .pub-footer-char:nth-last-child(-n + 2) {
+  color: rgba(216, 195, 165, 0.92);
+  -webkit-text-stroke: 0;
+}
+.pub.is-light .pub-footer-marquee {
+  border-block-color: rgba(170, 190, 210, 0.16);
+}
+.pub.is-light .pub-footer-marquee-track {
+  color: rgba(170, 190, 210, 0.42);
+}
+
+/* 主题按钮在浅色下用墨蓝描边 */
+.pub.is-light .pub-theme-toggle {
+  color: var(--fg);
+  border-color: var(--pub-line-strong);
+}
+.pub.is-light .pub-theme-toggle:hover {
+  border-color: var(--ink-accent);
+  color: var(--ink-accent);
+  background: rgba(42, 79, 102, 0.06);
+}
+
+/* 首屏故障文字在浅色下换成墨色底纹，红/青通道仍可辨 */
+.pub.is-light .pub-glitch {
+  color: var(--ink-accent);
+}
+
+/* 光标轨迹在浅色下换成深色环，深色圆点在米白上几乎看不见 */
+.pub.is-light .pub-cursor-dot {
+  background: #17202a;
+  box-shadow: 0 0 10px rgba(23, 32, 42, 0.25);
+}
+.pub.is-light .pub-cursor-trail {
+  border-color: rgba(23, 32, 42, 0.42);
+  background: radial-gradient(circle, rgba(42, 79, 102, 0.1), transparent 68%);
+}
+
+/* 首屏文字在浅色底上必须换墨色（premium 层把首屏文案固定成浅色） */
+.pub.is-light .pub-intro h1.pub-title,
+.pub.is-light .pub-intro h1.pub-title .pub-char {
+  color: var(--fg);
+}
+.pub.is-light .pub-title-line:last-child {
+  color: var(--ink-accent);
+}
+.pub.is-light .pub-intro p,
+.pub.is-light .pub-intro-line {
+  color: #3d4a58;
+}
+.pub.is-light .pub-intro .pub-intro-line {
+  color: var(--ink-accent) !important;
+}
+.pub.is-light .pub-eyebrow {
+  color: var(--muted);
+}
+.pub.is-light .pub-heritage-year {
+  color: var(--ink-accent);
+}
+.pub.is-light .pub-heritage-motto {
+  color: var(--fg);
+}
+.pub.is-light .pub-heritage-en {
+  color: var(--muted);
+}
+.pub.is-light .pub-heritage-rule {
+  background: var(--pub-line-strong);
+}
+.pub.is-light .pub-scroll-cue {
+  color: var(--muted);
+}
+
+/* 出场幕布：浅色主题用米白幕，不然「黑幕一掀」会闪瞎眼 */
+.pub.is-light .pub-curtain {
+  background:
+    radial-gradient(900px 520px at 50% 42%, rgba(122, 156, 180, 0.16), transparent 70%),
+    #f4f2ee;
+}

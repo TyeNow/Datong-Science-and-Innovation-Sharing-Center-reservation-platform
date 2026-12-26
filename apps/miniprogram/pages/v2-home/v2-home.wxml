@@ -1,0 +1,89 @@
+<view class="page">
+  <view class="v2-hero">
+    <view class="v2-hero-eyebrow">V2.0 · GROWTH EVIDENCE</view>
+    <view class="v2-hero-title">科创成长证据</view>
+    <view class="v2-hero-sub">把实验过程留下来：问题、假设、失败、迭代，都是创新思维的真实证据。</view>
+    <view class="v2-hero-stats">
+      <view class="v2-hero-stat">
+        <text class="v2-hero-num">{{meta.school_year_text}}</text>
+        <text class="v2-hero-label">当前学年</text>
+      </view>
+      <view class="v2-hero-stat">
+        <text class="v2-hero-num">{{meta.project_count_text}}</text>
+        <text class="v2-hero-label">我的课题</text>
+      </view>
+      <view class="v2-hero-stat">
+        <text class="v2-hero-num">{{meta.record_count_text}}</text>
+        <text class="v2-hero-label">实验档案</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="v2-grid">
+    <view class="v2-entry" bindtap="goQuick">
+      <text class="v2-entry-title">随手记</text>
+      <text class="v2-entry-sub">实验现场随手记一条，不用先建课题</text>
+    </view>
+    <view class="v2-entry" bindtap="goProjects">
+      <text class="v2-entry-title">课题档案</text>
+      <text class="v2-entry-sub">按版本沉淀实验过程与附件</text>
+    </view>
+    <view class="v2-entry" bindtap="goCobuild">
+      <text class="v2-entry-title">班级共建</text>
+      <text class="v2-entry-sub">课题库 / 方案 / 失败笔记 / 知识库</text>
+    </view>
+    <view class="v2-entry" bindtap="goReport">
+      <text class="v2-entry-title">成长报告</text>
+      <text class="v2-entry-sub">六维雷达与描述性文字，不给总分</text>
+    </view>
+    <view wx:if="{{canManage}}" class="v2-entry" bindtap="goData">
+      <text class="v2-entry-title">量表统计</text>
+      <text class="v2-entry-sub">前后测结果与活动汇总录入</text>
+    </view>
+    <view class="v2-entry" bindtap="toggleRubric">
+      <text class="v2-entry-title">{{rubricOpen ? '收起量规' : '评价量规'}}</text>
+      <text class="v2-entry-sub">{{rubricVersion}} · 六维四级行为锚点</text>
+    </view>
+  </view>
+
+  <view class="v2-notice">
+    评价只呈现<text class="v2-notice-strong">维度等级与描述性成长报告</text>，不计算总分、不排名、不用于评优或升学；失败笔记仅校内可见、不对外。
+  </view>
+
+  <view wx:if="{{rubricOpen}}" class="v2-block">
+    <view class="card-title">创新思维评价量规 {{rubricVersion}}</view>
+    <view class="v2-hint">{{rubricNote}}</view>
+    <view wx:for="{{rubricDims}}" wx:key="key" class="v2-rubric-dim">
+      <view class="v2-dim-head">
+        <text class="v2-dim-key">{{item.key}}</text>
+        <text class="v2-dim-name">{{item.label}}</text>
+      </view>
+      <view class="v2-hint">{{item.source}} · {{item.what}}</view>
+      <view wx:for="{{item.levelList}}" wx:for-item="lv" wx:key="key" class="v2-rubric-level">
+        {{lv.key}} {{lv.label}}　{{lv.text}}
+      </view>
+    </view>
+    <view class="v2-foot">平台只借维度与行为描述，不含 TTCT 题目、不限时施测、不自动计分；正式施测由教师线下按规范完成。</view>
+  </view>
+
+  <view class="v2-section-title">最近随手记</view>
+  <view class="v2-block">
+    <view wx:if="{{loading}}"><empty-state loading="{{true}}" /></view>
+    <view wx:elif="{{recent.length === 0}}">
+      <empty-state text="还没有记录，去写第一条吧" actionText="去随手记" bind:action="goQuick" />
+    </view>
+    <view wx:else>
+      <view wx:for="{{recent}}" wx:key="id" class="v2-item">
+        <text class="v2-item-title">v{{item.version_no}} · {{item.title}}</text>
+        <text class="v2-item-sub">{{item.date_text}}</text>
+        <text class="v2-item-body">{{item.preview}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="v2-foot">
+    成都市第二十中学校 · 大同科创共享中心
+    同校实名加昵称，管理员可查看真实姓名；家长通过限时只读链接查看报告。
+  </view>
+  <view class="safe-bottom"></view>
+</view>

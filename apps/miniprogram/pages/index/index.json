@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "大同科创共享中心",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "empty-state": "/components/empty-state/empty-state",
+    "status-tag": "/components/status-tag/status-tag"
+  }
+}

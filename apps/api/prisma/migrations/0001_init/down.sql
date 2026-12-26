@@ -1,0 +1,42 @@
+-- Rollback for 0001_init. Drops MVP objects. Not used by prisma migrate deploy.
+
+DROP TABLE IF EXISTS reservation_period_slots;
+DROP TABLE IF EXISTS feature_flags;
+DROP TABLE IF EXISTS audit_logs;
+DROP TABLE IF EXISTS migration_staging_rows;
+DROP TABLE IF EXISTS migration_batches;
+DROP TABLE IF EXISTS notifications;
+DROP TABLE IF EXISTS media_objects;
+DROP TABLE IF EXISTS showcases;
+DROP TABLE IF EXISTS reconcile_runs;
+DROP TABLE IF EXISTS reconcile_leases;
+DROP TABLE IF EXISTS idempotency_keys;
+DROP TABLE IF EXISTS enrollments;
+DROP TABLE IF EXISTS experiment_requests;
+DROP TABLE IF EXISTS courses;
+DROP TABLE IF EXISTS reservations;
+DROP TABLE IF EXISTS school_holidays;
+DROP TABLE IF EXISTS periods;
+DROP TABLE IF EXISTS lab_aliases;
+DROP TABLE IF EXISTS labs;
+DROP TABLE IF EXISTS kiosk_sessions;
+DROP TABLE IF EXISTS users;
+
+DROP TYPE IF EXISTS "ReconcileRunStatus";
+DROP TYPE IF EXISTS "StagingValidationStatus";
+DROP TYPE IF EXISTS "MigrationBatchStatus";
+DROP TYPE IF EXISTS "MigrationKind";
+DROP TYPE IF EXISTS "HolidayKind";
+DROP TYPE IF EXISTS "ConsentStatus";
+DROP TYPE IF EXISTS "ShowcaseVisibility";
+DROP TYPE IF EXISTS "ShowcaseStatus";
+DROP TYPE IF EXISTS "IdempotencyState";
+DROP TYPE IF EXISTS "EnrollmentStatus";
+DROP TYPE IF EXISTS "CourseStatus";
+DROP TYPE IF EXISTS "ExperimentRequestStatus";
+DROP TYPE IF EXISTS "ReservationStatus";
+DROP TYPE IF EXISTS "OccupancySource";
+DROP TYPE IF EXISTS "LabVerificationStatus";
+DROP TYPE IF EXISTS "LabOpenStatus";
+DROP TYPE IF EXISTS "UserStatus";
+DROP TYPE IF EXISTS "UserRole";

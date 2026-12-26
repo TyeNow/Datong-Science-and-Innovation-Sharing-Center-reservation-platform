@@ -1,0 +1,93 @@
+<view class="page">
+  <view class="v2-hero">
+    <view class="v2-hero-eyebrow">FORMATION REPORT</view>
+    <view class="v2-hero-title">创新思维成长报告</view>
+    <view class="v2-hero-sub">一学年一个周期，只给维度等级与描述性文字；不给总分、不排名、不跨学生比较。</view>
+  </view>
+
+  <view class="v2-block">
+    <view wx:if="{{!isStudent}}" class="v2-field">
+      <text class="v2-label">选择学生</text>
+      <input class="input" placeholder="输入姓名或学号搜索" value="{{keyword}}" bindinput="onKeyword" bindconfirm="searchStudent" />
+      <view wx:if="{{students.length > 0}}" class="v2-chips">
+        <view wx:for="{{students}}" wx:key="id" class="v2-chip {{studentId === item.id ? 'v2-chip-on' : ''}}"
+          data-id="{{item.id}}" bindtap="pickStudent">{{item.name}}</view>
+      </view>
+      <view class="v2-actions"><button class="btn btn-ghost btn-sm" bindtap="searchStudent">搜索</button></view>
+    </view>
+    <view class="v2-field">
+      <text class="v2-label">学年（留空取当前学年）</text>
+      <input class="input" placeholder="{{currentYear}}" value="{{schoolYear}}" bindinput="onYear" />
+    </view>
+    <view class="v2-actions">
+      <button class="btn" bindtap="load">查询报告</button>
+      <button class="btn btn-ghost" disabled="{{!report}}" bindtap="createShare">生成家长链接</button>
+    </view>
+  </view>
+
+  <view wx:if="{{shareUrl}}" class="v2-block">
+    <view class="card-title">家长限时只读链接</view>
+    <text class="v2-item-body">{{shareUrl}}</text>
+    <view class="v2-hint">默认 14 天过期，家长无需登录；链接里不含量表原始分数。</view>
+    <view class="v2-actions"><button class="btn btn-sm" bindtap="copyShare">复制链接</button></view>
+  </view>
+
+  <view wx:if="{{loading}}"><empty-state loading="{{true}}" /></view>
+  <block wx:elif="{{report}}">
+    <view class="v2-block">
+      <view class="v2-hero-eyebrow">REPORT · {{report.school_year}}</view>
+      <view class="card-title">{{report.student.name}} 的成长报告</view>
+      <view class="v2-hint">{{report.class_label}} · 量规 {{report.rubric_version}}</view>
+      <view class="v2-hero-stats">
+        <view class="v2-hero-stat">
+          <text class="v2-hero-num">{{report.project_count}}</text>
+          <text class="v2-hero-label">参与课题</text>
+        </view>
+        <view class="v2-hero-stat">
+          <text class="v2-hero-num">{{report.record_count}}</text>
+          <text class="v2-hero-label">实验档案</text>
+        </view>
+        <view class="v2-hero-stat">
+          <text class="v2-hero-num">{{assessedCount}}</text>
+          <text class="v2-hero-label">已评维度</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="v2-notice">报告不计算总分、不排名，也不进入综合素质评价、评优或升学材料。三个评价主体并列展示，不合并成单一分数。</view>
+
+    <view class="v2-block">
+      <view class="card-title">本学年描述</view>
+      <text class="v2-item-body">{{report.narrative}}</text>
+      <view class="v2-tags" style="margin-top:16rpx">
+        <text class="v2-tag {{baselineClass}}">{{baselineText}}</text>
+        <text class="v2-tag {{postClass}}">{{postText}}</text>
+      </view>
+      <view class="v2-hint">前后测由教师统一施测，平台只保存结果，不含量表题目、不自动计分。</view>
+    </view>
+
+    <view class="v2-section-title">六维观察与行为锚点</view>
+    <view class="v2-block">
+      <view wx:for="{{dims}}" wx:key="key" class="v2-dim">
+        <view class="v2-dim-head">
+          <text class="v2-dim-key">{{item.key}}</text>
+          <text class="v2-dim-name">{{item.label}}</text>
+          <text class="v2-dim-src">{{item.source}}</text>
+        </view>
+        <view class="v2-bars">
+          <view wx:for="{{item.rows}}" wx:for-item="row" wx:key="role" class="v2-bar-row">
+            <text class="v2-bar-role">{{row.roleLabel}}</text>
+            <view class="v2-bar-track"><view class="v2-bar-fill {{row.cls}}" style="width:{{row.width}}"></view></view>
+            <text class="v2-bar-label">{{row.valueLabel}}</text>
+          </view>
+        </view>
+        <text class="v2-anchor">{{item.anchorText}}</text>
+        <text wx:if="{{item.evidence}}" class="v2-hint">证据：{{item.evidence}}</text>
+      </view>
+    </view>
+  </block>
+  <view wx:elif="{{error}}" class="v2-block"><empty-state text="{{error}}" /></view>
+
+  <view class="v2-foot">成都市第二十中学校 · 高中教育技术保障中心　开发者 TyeNow</view>
+  <view class="safe-bottom"></view>
+</view>

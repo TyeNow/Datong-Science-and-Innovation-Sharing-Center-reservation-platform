@@ -1,0 +1,44 @@
+# 依赖与构建产物
+node_modules/
+dist/
+build/
+android/app/build/
+apps/api/src/generated/
+*.tsbuildinfo
+.vite/
+coverage/
+*.log
+npm-debug.log*
+.pnpm-debug.log*
+
+# 环境变量与真实密钥（严禁提交）
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*id_rsa*
+*id_ed25519*
+.env.cloud.production
+secrets.json
+credentials.json
+
+# 运行时与本地数据
+uploads/
+storage/
+.prisma/
+.tmp-*
+.tmp-guide-export.mjs
+.legacy_cleanup_backup.json
+.smoke_cleanup_backup.json
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

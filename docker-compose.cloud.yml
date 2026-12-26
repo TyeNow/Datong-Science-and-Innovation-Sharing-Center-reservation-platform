@@ -1,0 +1,55 @@
+# 大同科创共享中心预约平台 — 生产编排（镜像模式）
+#
+# 与旧版差异：
+# 1) 不再在服务器上 build。服务器只有 2GB 内存，npm install + tsc + vite 会把内存打满，
+#    上次就是这么把 sshd 挤死、整机失联的。镜像在本机构建后 docker save 传上来 load。
+# 2) web 只绑 127.0.0.1:8081，对外 80/443 交给 1Panel 的 OpenResty 反代，容器不占 80。
+# 3) 给 api 设了内存上限与 V8 堆上限。宁可 api 被 OOM 杀掉重启，也不能让它把宿主机拖死。
+
+services:
+  api:
+    image: kechuang-api:latest
+    container_name: kechuang-api
+    restart: unless-stopped
+    env_file:
+      - .env.cloud
+    environment:
+      TZ: Asia/Shanghai
+      PORT: "3000"
+      NODE_ENV: production
+      OCCUPANCY_MODE: exclude_gist
+      UPLOAD_DIR: /data/uploads
+      JWT_EXPIRES_IN: 8h
+      NODE_OPTIONS: --max-old-space-size=384
+    volumes:
+      - uploads:/data/uploads
+    expose:
+      - "3000"
+    mem_limit: 640m
+    memswap_limit: 640m
+    networks:
+      - kechuang
+      - 1panel-network
+
+  web:
+    image: kechuang-web:latest
+    container_name: kechuang-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      # 只绑本机回环，容器内 nginx 监听 8081，宿主机 8081 对齐，排查时端口号一致不绕。
+      # 80/443 全部留给 1Panel 的 OpenResty 反代；改回 80:80 会和 OpenResty 抢端口。
+      - "127.0.0.1:8081:8081"
+    mem_limit: 128m
+    networks:
+      - kechuang
+
+volumes:
+  uploads:
+
+networks:
+  kechuang:
+    name: kechuang
+  1panel-network:
+    external: true

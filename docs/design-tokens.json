@@ -1,0 +1,535 @@
+{
+  "$schema": "https://design-tokens.org/draft/format",
+  "meta": {
+    "product": "大同科创共享中心预约平台",
+    "register": "product",
+    "theme": "light",
+    "iconLibrary": "antd",
+    "iconSizesPx": [
+      16,
+      20,
+      24,
+      32,
+      40
+    ],
+    "variance": 3,
+    "motion": 3,
+    "density": 7
+  },
+  "color": {
+    "bg": {
+      "value": "#F4F7FA",
+      "type": "color",
+      "layer": "A1-identity"
+    },
+    "surface": {
+      "value": "#FFFFFF",
+      "type": "color",
+      "layer": "A1-identity"
+    },
+    "surfaceWarm": {
+      "value": "#EEF2F5",
+      "type": "color",
+      "layer": "B-slot"
+    },
+    "fg": {
+      "value": "#16243A",
+      "type": "color",
+      "layer": "A1-identity"
+    },
+    "fg2": {
+      "value": "#2E3948",
+      "type": "color",
+      "layer": "B-slot"
+    },
+    "muted": {
+      "value": "#5B6573",
+      "type": "color",
+      "layer": "A1-identity"
+    },
+    "meta": {
+      "value": "#7A8494",
+      "type": "color",
+      "layer": "B-slot"
+    },
+    "accent": {
+      "value": "#184870",
+      "type": "color",
+      "layer": "A1-identity"
+    },
+    "accentOn": {
+      "value": "#FFFFFF",
+      "type": "color",
+      "layer": "A2"
+    },
+    "accentHover": {
+      "value": "#0C5C59",
+      "type": "color",
+      "layer": "B-slot"
+    },
+    "accentActive": {
+      "value": "#094947",
+      "type": "color",
+      "layer": "B-slot"
+    },
+    "border": {
+      "value": "#D3DEEA",
+      "type": "color",
+      "layer": "A1-identity"
+    },
+    "borderSoft": {
+      "value": "#E8EEF3",
+      "type": "color",
+      "layer": "B-slot"
+    },
+    "navBg": {
+      "value": "#14324A",
+      "type": "color",
+      "layer": "B-slot"
+    },
+    "navFg": {
+      "value": "#E8EEF3",
+      "type": "color",
+      "layer": "B-slot"
+    },
+    "navActive": {
+      "value": "#1A9A95",
+      "type": "color",
+      "layer": "B-slot"
+    },
+    "success": {
+      "value": "#157A3A",
+      "type": "color",
+      "layer": "A2"
+    },
+    "warn": {
+      "value": "#B45309",
+      "type": "color",
+      "layer": "A2"
+    },
+    "danger": {
+      "value": "#C2410C",
+      "type": "color",
+      "layer": "A2"
+    },
+    "info": {
+      "value": "#1C6188",
+      "type": "color",
+      "layer": "A2"
+    },
+    "statusCancelledBg": {
+      "value": "#EEF2F5",
+      "type": "color",
+      "layer": "C-extension"
+    },
+    "statusCancelledFg": {
+      "value": "#2E3948",
+      "type": "color",
+      "layer": "C-extension"
+    },
+    "statusCancelledBorder": {
+      "value": "#CBD5E1",
+      "type": "color",
+      "layer": "C-extension"
+    },
+    "statusExpiredBg": {
+      "value": "#EEF2F5",
+      "type": "color",
+      "layer": "C-extension"
+    },
+    "statusExpiredFg": {
+      "value": "#5B6573",
+      "type": "color",
+      "layer": "C-extension"
+    },
+    "statusExpiredBorder": {
+      "value": "#D7DEE7",
+      "type": "color",
+      "layer": "C-extension"
+    },
+    "statusWaitlistedBg": {
+      "value": "#E0EEF9",
+      "type": "color",
+      "layer": "C-extension"
+    },
+    "statusWaitlistedFg": {
+      "value": "#1D4E89",
+      "type": "color",
+      "layer": "C-extension"
+    },
+    "statusWaitlistedBorder": {
+      "value": "#93B8D9",
+      "type": "color",
+      "layer": "C-extension"
+    },
+    "statusPendingBg": {
+      "value": "#FEF3C7",
+      "type": "color",
+      "layer": "C-extension"
+    },
+    "statusPendingFg": {
+      "value": "#92400E",
+      "type": "color",
+      "layer": "C-extension"
+    },
+    "statusPendingBorder": {
+      "value": "#F5D38A",
+      "type": "color",
+      "layer": "C-extension"
+    },
+    "statusApprovedBg": {
+      "value": "#D1FAE5",
+      "type": "color",
+      "layer": "C-extension"
+    },
+    "statusApprovedFg": {
+      "value": "#065F46",
+      "type": "color",
+      "layer": "C-extension"
+    },
+    "statusApprovedBorder": {
+      "value": "#86EFAC",
+      "type": "color",
+      "layer": "C-extension"
+    },
+    "statusConflictBg": {
+      "value": "#FFEDD5",
+      "type": "color",
+      "layer": "C-extension"
+    },
+    "statusConflictFg": {
+      "value": "#9A3412",
+      "type": "color",
+      "layer": "C-extension"
+    },
+    "statusConflictBorder": {
+      "value": "#FDBA74",
+      "type": "color",
+      "layer": "C-extension"
+    },
+    "statusDoneBg": {
+      "value": "#E8EEF3",
+      "type": "color",
+      "layer": "C-extension"
+    },
+    "statusDoneFg": {
+      "value": "#334155",
+      "type": "color",
+      "layer": "C-extension"
+    },
+    "statusDoneBorder": {
+      "value": "#CBD5E1",
+      "type": "color",
+      "layer": "C-extension"
+    }
+  },
+  "statusLabel": {
+    "pending": {
+      "value": "待审核",
+      "type": "string"
+    },
+    "approved": {
+      "value": "已通过",
+      "type": "string"
+    },
+    "rejectedConflict": {
+      "value": "已驳回-时段冲突",
+      "type": "string"
+    },
+    "rejectedSafety": {
+      "value": "已驳回-安全原因",
+      "type": "string"
+    },
+    "rejectedFeasibility": {
+      "value": "已驳回-可行性",
+      "type": "string"
+    },
+    "cancelled": {
+      "value": "已取消",
+      "type": "string"
+    },
+    "expired": {
+      "value": "已过期",
+      "type": "string"
+    },
+    "enrolled": {
+      "value": "已报名",
+      "type": "string"
+    },
+    "waitlisted": {
+      "value": "已候补",
+      "type": "string"
+    },
+    "done": {
+      "value": "已完成",
+      "type": "string"
+    },
+    "slotFree": {
+      "value": "可约",
+      "type": "string"
+    },
+    "slotBusy": {
+      "value": "已占用",
+      "type": "string"
+    },
+    "slotMine": {
+      "value": "我的预约",
+      "type": "string"
+    },
+    "slotClosed": {
+      "value": "不开放",
+      "type": "string"
+    }
+  },
+  "showcaseVisibility": {
+    "default": {
+      "value": "campus_authenticated",
+      "type": "string"
+    },
+    "campusLanReadonly": {
+      "value": "admin_explicit_opt_in",
+      "type": "string"
+    },
+    "internetPublic": {
+      "value": "disabled",
+      "type": "string"
+    },
+    "minorNamePhotoDefault": {
+      "value": "hidden",
+      "type": "string"
+    },
+    "authorizationReview": {
+      "value": "required",
+      "type": "string"
+    },
+    "unpublishAudit": {
+      "value": "required",
+      "type": "string"
+    }
+  },
+  "font": {
+    "loading": {
+      "value": "local-bundle",
+      "type": "string"
+    },
+    "runtimeCdn": {
+      "value": "forbidden",
+      "type": "string"
+    },
+    "family": {
+      "display": {
+        "value": "Source Sans 3, Noto Sans SC, Source Han Sans SC, PingFang SC, Microsoft YaHei, sans-serif",
+        "type": "fontFamily",
+        "layer": "A1-identity"
+      },
+      "body": {
+        "value": "Source Sans 3, Noto Sans SC, Source Han Sans SC, PingFang SC, Microsoft YaHei, sans-serif",
+        "type": "fontFamily",
+        "layer": "A1-identity"
+      },
+      "mono": {
+        "value": "IBM Plex Mono, Noto Sans SC, ui-monospace, monospace",
+        "type": "fontFamily",
+        "layer": "A2"
+      }
+    },
+    "size": {
+      "xs": {
+        "value": "0.75rem",
+        "type": "dimension"
+      },
+      "sm": {
+        "value": "0.8125rem",
+        "type": "dimension"
+      },
+      "md": {
+        "value": "0.875rem",
+        "type": "dimension"
+      },
+      "lg": {
+        "value": "1rem",
+        "type": "dimension"
+      },
+      "xl": {
+        "value": "1.25rem",
+        "type": "dimension"
+      },
+      "2xl": {
+        "value": "1.5rem",
+        "type": "dimension"
+      },
+      "3xl": {
+        "value": "2rem",
+        "type": "dimension"
+      },
+      "kiosk": {
+        "value": "1.375rem",
+        "type": "dimension"
+      }
+    },
+    "weight": {
+      "read": {
+        "value": "400",
+        "type": "fontWeight"
+      },
+      "emphasize": {
+        "value": "510",
+        "type": "fontWeight"
+      },
+      "announce": {
+        "value": "590",
+        "type": "fontWeight"
+      }
+    }
+  },
+  "space": {
+    "1": {
+      "value": "4px",
+      "type": "dimension"
+    },
+    "2": {
+      "value": "8px",
+      "type": "dimension"
+    },
+    "3": {
+      "value": "12px",
+      "type": "dimension"
+    },
+    "4": {
+      "value": "16px",
+      "type": "dimension"
+    },
+    "5": {
+      "value": "20px",
+      "type": "dimension"
+    },
+    "6": {
+      "value": "24px",
+      "type": "dimension"
+    },
+    "8": {
+      "value": "32px",
+      "type": "dimension"
+    },
+    "10": {
+      "value": "40px",
+      "type": "dimension"
+    },
+    "12": {
+      "value": "48px",
+      "type": "dimension"
+    }
+  },
+  "radius": {
+    "sm": {
+      "value": "8px",
+      "type": "dimension"
+    },
+    "md": {
+      "value": "12px",
+      "type": "dimension"
+    },
+    "lg": {
+      "value": "16px",
+      "type": "dimension"
+    },
+    "pill": {
+      "value": "9999px",
+      "type": "dimension"
+    }
+  },
+  "shadow": {
+    "flat": {
+      "value": "none",
+      "type": "boxShadow"
+    },
+    "ring": {
+      "value": "0 0 0 1px #D7DEE7",
+      "type": "boxShadow"
+    },
+    "raised": {
+      "value": "0 8px 24px rgba(26, 35, 50, 0.12)",
+      "type": "boxShadow"
+    }
+  },
+  "motion": {
+    "fast": {
+      "value": "150ms",
+      "type": "duration"
+    },
+    "base": {
+      "value": "200ms",
+      "type": "duration"
+    },
+    "ease": {
+      "value": "cubic-bezier(0.2, 0, 0, 1)",
+      "type": "cubicBezier"
+    }
+  },
+  "focus": {
+    "ring": {
+      "value": "0 0 0 3px rgba(15, 110, 107, 0.35)",
+      "type": "boxShadow"
+    }
+  },
+  "layout": {
+    "containerMax": {
+      "value": "1280px",
+      "type": "dimension"
+    },
+    "sidebarWidth": {
+      "value": "220px",
+      "type": "dimension"
+    },
+    "touchMin": {
+      "value": "44px",
+      "type": "dimension"
+    },
+    "kioskTouchMin": {
+      "value": "72px",
+      "type": "dimension"
+    },
+    "kioskTouchSecondaryMin": {
+      "value": "56px",
+      "type": "dimension"
+    },
+    "kioskTouchGap": {
+      "value": "16px",
+      "type": "dimension"
+    },
+    "kioskViewport": {
+      "value": "1920x1080",
+      "type": "string"
+    }
+  },
+  "icon": {
+    "library": {
+      "value": "@ant-design/icons@6.3.4",
+      "type": "string"
+    },
+    "style": {
+      "value": "outlined",
+      "type": "string"
+    },
+    "stroke": {
+      "value": "1.75px",
+      "type": "dimension"
+    },
+    "inline": {
+      "value": "16px",
+      "type": "dimension"
+    },
+    "inButton": {
+      "value": "20px",
+      "type": "dimension"
+    },
+    "standalone": {
+      "value": "24px",
+      "type": "dimension"
+    },
+    "kiosk": {
+      "value": "40px",
+      "type": "dimension"
+    }
+  }
+}

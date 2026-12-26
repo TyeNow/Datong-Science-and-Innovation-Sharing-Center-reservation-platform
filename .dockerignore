@@ -1,0 +1,8 @@
+# 前端构建以仓库根为上下文，排除本地依赖与产物，避免把几百 MB 发给 daemon
+node_modules
+**/node_modules
+**/dist
+**/.git
+**/.env
+**/.env.*
+**/*.log

@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "实验随手记",
+  "usingComponents": {
+    "empty-state": "/components/empty-state/empty-state"
+  }
+}

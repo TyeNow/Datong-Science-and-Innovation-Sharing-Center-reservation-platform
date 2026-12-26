@@ -1,0 +1,513 @@
+// 大同科创共享中心预约平台 — Prisma 逻辑 schema 草案
+// 状态：Phase 2 设计稿。尚未 migrate。禁止 prisma migrate 直接生成 EXCLUDE。
+// 权威约束在 Phase 3 手写 SQL：apps/api/prisma/migrations/0001_init.sql
+// Prisma 包版本双锁 7.10.0（禁止 npx prisma 无版本，以免装到 8 RC）
+// 本文件不可表达：btree_gist、EXCLUDE USING gist、GENERATED tstzrange、部分唯一索引、CHECK。
+// 那些约束以 architecture.md §7 与 docs/phase2-api-db.md 为准。
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  admin
+  teacher
+  student
+}
+
+enum UserStatus {
+  active
+  disabled
+}
+
+enum LabOpenStatus {
+  open
+  closed
+  maintenance
+}
+
+enum LabVerificationStatus {
+  pending_verification
+  verified
+}
+
+enum OccupancySource {
+  teacher
+  experiment_request
+  open_course
+  legacy_migration
+  // 禁止 course
+}
+
+enum ReservationStatus {
+  pending
+  approved
+  rejected
+  cancelled
+  completed
+  expired
+}
+
+enum ExperimentRequestStatus {
+  pending
+  approved
+  rejected
+  withdrawn
+  completed
+}
+
+enum CourseStatus {
+  draft
+  published
+  signup_closed
+  completed
+  cancelled
+  // 禁止 closed / unpublished
+}
+
+enum EnrollmentStatus {
+  enrolled
+  waitlisted
+  cancelled
+}
+
+enum IdempotencyState {
+  processing
+  completed
+  failed
+}
+
+enum ShowcaseStatus {
+  pending_review
+  published
+  rejected
+}
+
+enum ShowcaseVisibility {
+  school_only
+  campus_network_readonly
+  internet_public
+}
+
+enum ConsentStatus {
+  unverified
+  verified
+  not_applicable
+}
+
+enum HolidayKind {
+  holiday
+}
+
+enum MigrationKind {
+  timetable
+  activity
+  occupancy
+}
+
+enum MigrationBatchStatus {
+  uploaded
+  reviewed
+  committed
+  cutover
+  rejected
+}
+
+enum StagingValidationStatus {
+  pending
+  valid
+  invalid
+  committed
+}
+
+enum ReconcileRunStatus {
+  running
+  succeeded
+  failed
+}
+
+model User {
+  id                   String    @id @default(uuid()) @db.Uuid
+  principal            String    @unique
+  name                 String
+  role                 UserRole
+  passwordHash         String    @map("password_hash")
+  tokenVer             Int       @default(1) @map("token_ver")
+  mustChangePassword   Boolean   @default(true) @map("must_change_password")
+  status               UserStatus @default(active)
+  externalId           String?   @map("external_id")
+  ssoIssuer            String?   @map("sso_issuer")
+  lastLoginAt          DateTime? @map("last_login_at") @db.Timestamptz(6)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt            DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  kioskSessions        KioskSession[]
+  reservations         Reservation[] @relation("ReservationOwner")
+  experimentRequests   ExperimentRequest[]
+  enrollments          Enrollment[]
+  notifications        Notification[]
+  verifiedLabs         Lab[] @relation("LabVerifier")
+  idempotencyKeys      IdempotencyKey[]
+  uploadedMedia        MediaObject[]
+  auditLogs            AuditLog[]
+  migrationBatchesUploaded MigrationBatch[] @relation("MigrationUploader")
+  migrationBatchesReviewed MigrationBatch[] @relation("MigrationReviewer")
+  migrationBatchesCutover  MigrationBatch[] @relation("MigrationCutover")
+
+  @@map("users")
+}
+
+model KioskSession {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  deviceId   String    @map("device_id")
+  lastSeenAt DateTime  @map("last_seen_at") @db.Timestamptz(6)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, deviceId, lastSeenAt])
+  @@map("kiosk_sessions")
+}
+
+model Lab {
+  id                   String                 @id @default(uuid()) @db.Uuid
+  roomCode             String                 @unique @map("room_code")
+  name                 String
+  campus               String?
+  building             String?
+  roomNo               String?                @map("room_no")
+  capacity             Int?
+  openStatus           LabOpenStatus          @default(closed) @map("open_status")
+  verificationStatus   LabVerificationStatus  @default(pending_verification) @map("verification_status")
+  verifiedBy           String?                @map("verified_by") @db.Uuid
+  verifiedAt           DateTime?              @map("verified_at") @db.Timestamptz(6)
+  createdAt            DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt            DateTime?              @map("deleted_at") @db.Timestamptz(6)
+
+  verifier             User?                  @relation("LabVerifier", fields: [verifiedBy], references: [id])
+  aliases              LabAlias[]
+  reservations         Reservation[]
+  experimentRequests   ExperimentRequest[]
+  courses              Course[]
+
+  // SQL CHECK: open_status <> 'open' OR verification_status = 'verified'
+  // 禁止列 status / active
+  @@map("labs")
+}
+
+model LabAlias {
+  id        String   @id @default(uuid()) @db.Uuid
+  labId     String   @map("lab_id") @db.Uuid
+  alias     String
+  source    String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  lab Lab @relation(fields: [labId], references: [id])
+
+  @@index([labId])
+  @@map("lab_aliases")
+}
+
+model Period {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  sortNo      Int      @map("sort_no")
+  startsLocal DateTime @map("starts_local") @db.Time(0)
+  endsLocal   DateTime @map("ends_local") @db.Time(0)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  @@map("periods")
+}
+
+model SchoolHoliday {
+  id        String      @id @default(uuid()) @db.Uuid
+  date      DateTime    @unique @db.Date
+  name      String
+  kind      HolidayKind @default(holiday)
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("school_holidays")
+}
+
+model Reservation {
+  id        String            @id @default(uuid()) @db.Uuid
+  labId     String            @map("lab_id") @db.Uuid
+  userId    String            @map("user_id") @db.Uuid
+  date      DateTime          @db.Date
+  periodIds String[]          @map("period_ids") @db.Uuid
+  startsAt  DateTime          @map("starts_at") @db.Timestamptz(6)
+  endsAt    DateTime          @map("ends_at") @db.Timestamptz(6)
+  // GENERATED ALWAYS AS (tstzrange(starts_at, ends_at, '[)')) STORED
+  during    Unsupported("tstzrange")?
+  status    ReservationStatus
+  source    OccupancySource
+  sourceId  String?           @map("source_id") @db.Uuid
+  groupId   String?           @map("group_id") @db.Uuid
+  remark    String?
+  rejectReason String?        @map("reject_reason")
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt DateTime?         @map("deleted_at") @db.Timestamptz(6)
+
+  lab  Lab  @relation(fields: [labId], references: [id])
+  user User @relation("ReservationOwner", fields: [userId], references: [id])
+  experimentRequest ExperimentRequest?
+  course            Course?
+
+  @@index([labId, startsAt])
+  @@index([userId, createdAt])
+  @@index([source, sourceId])
+  @@index([groupId])
+  // SQL: EXCLUDE USING gist (lab_id WITH =, during WITH &&)
+  //       WHERE (status IN ('pending','approved') AND deleted_at IS NULL)
+  // SQL: CHECK (starts_at < ends_at)
+  // 降级 7.2：reservation_period_slots UNIQUE (lab_id, date, period_id) WHERE pending|approved
+  @@map("reservations")
+}
+
+model ExperimentRequest {
+  id            String                   @id @default(uuid()) @db.Uuid
+  userId        String                   @map("user_id") @db.Uuid
+  labId         String                   @map("lab_id") @db.Uuid
+  title         String
+  description   String?
+  status        ExperimentRequestStatus  @default(pending)
+  dueAt         DateTime                 @map("due_at") @db.Timestamptz(6)
+  slaOverdue    Boolean                  @default(false) @map("sla_overdue")
+  reservationId String?                  @unique @map("reservation_id") @db.Uuid
+  createdAt     DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt     DateTime?                @map("deleted_at") @db.Timestamptz(6)
+
+  user        User         @relation(fields: [userId], references: [id])
+  lab         Lab          @relation(fields: [labId], references: [id])
+  reservation Reservation? @relation(fields: [reservationId], references: [id])
+
+  @@index([status, dueAt])
+  @@map("experiment_requests")
+}
+
+model Course {
+  id             String       @id @default(uuid()) @db.Uuid
+  title          String
+  description    String?
+  labId          String       @map("lab_id") @db.Uuid
+  courseDate     DateTime     @map("course_date") @db.Date
+  periodIds      String[]     @map("period_ids") @db.Uuid
+  startsAt       DateTime     @map("starts_at") @db.Timestamptz(6)
+  endsAt         DateTime     @map("ends_at") @db.Timestamptz(6)
+  signupOpenAt   DateTime     @map("signup_open_at") @db.Timestamptz(6)
+  signupCloseAt  DateTime     @map("signup_close_at") @db.Timestamptz(6)
+  reservationId  String?      @unique @map("reservation_id") @db.Uuid
+  capacity       Int
+  enrolledCount  Int          @default(0) @map("enrolled_count")
+  version        Int          @default(0)
+  status         CourseStatus @default(draft)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(6)
+
+  lab         Lab          @relation(fields: [labId], references: [id])
+  reservation Reservation? @relation(fields: [reservationId], references: [id])
+  enrollments Enrollment[]
+
+  @@map("courses")
+}
+
+model Enrollment {
+  id        String           @id @default(uuid()) @db.Uuid
+  courseId  String           @map("course_id") @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  status    EnrollmentStatus
+  note      String?
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  course Course @relation(fields: [courseId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  // 禁止 @@unique([courseId, userId]) 永久唯一
+  // SQL: UNIQUE (course_id, user_id) WHERE status IN ('enrolled','waitlisted')
+  // SQL: UNIQUE (course_id) WHERE status = 'waitlisted'
+  @@index([courseId, userId])
+  @@map("enrollments")
+}
+
+model IdempotencyKey {
+  userId       String           @map("user_id") @db.Uuid
+  clientToken  String           @map("client_token")
+  endpoint     String
+  requestHash  String           @map("request_hash")
+  state        IdempotencyState
+  statusCode   Int?             @map("status_code")
+  responseJson Json?            @map("response_json")
+  resourceType String?          @map("resource_type")
+  resourceId   String?          @map("resource_id") @db.Uuid
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@id([userId, clientToken])
+  @@map("idempotency_keys")
+}
+
+model ReconcileLease {
+  jobName    String   @id @map("job_name")
+  ownerId    String   @map("owner_id")
+  leaseUntil DateTime @map("lease_until") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("reconcile_leases")
+}
+
+model ReconcileRun {
+  id             String             @id @default(uuid()) @db.Uuid
+  jobName        String             @map("job_name")
+  status         ReconcileRunStatus
+  retryCount     Int                @default(0) @map("retry_count")
+  processedCount Int                @default(0) @map("processed_count")
+  lastError      String?            @map("last_error")
+  startedAt      DateTime           @default(now()) @map("started_at") @db.Timestamptz(6)
+  finishedAt     DateTime?          @map("finished_at") @db.Timestamptz(6)
+
+  @@index([jobName, startedAt])
+  @@map("reconcile_runs")
+}
+
+model Showcase {
+  id                 String              @id @default(uuid()) @db.Uuid
+  title              String
+  summary            String?
+  coverStorageKey    String?             @map("cover_storage_key")
+  status             ShowcaseStatus      @default(pending_review)
+  visibility         ShowcaseVisibility  @default(school_only)
+  containsMinors     Boolean             @default(false) @map("contains_minors")
+  consentStatus      ConsentStatus       @default(unverified) @map("consent_status")
+  consentVerifiedBy  String?             @map("consent_verified_by") @db.Uuid
+  consentVerifiedAt  DateTime?           @map("consent_verified_at") @db.Timestamptz(6)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt          DateTime?           @map("deleted_at") @db.Timestamptz(6)
+
+  media MediaObject[]
+
+  @@map("showcases")
+}
+
+model MediaObject {
+  id           String              @id @default(uuid()) @db.Uuid
+  storageKey   String              @unique @map("storage_key")
+  detectedType String              @map("detected_type")
+  sizeBytes    Int                 @map("size_bytes")
+  ownerId      String              @map("owner_id") @db.Uuid
+  visibility   ShowcaseVisibility  @default(school_only)
+  showcaseId   String?             @map("showcase_id") @db.Uuid
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  owner    User      @relation(fields: [ownerId], references: [id])
+  showcase Showcase? @relation(fields: [showcaseId], references: [id])
+
+  @@map("media_objects")
+}
+
+model Notification {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  event        String
+  resourceType String    @map("resource_type")
+  resourceId   String    @map("resource_id") @db.Uuid
+  dedupeKey    String    @unique @map("dedupe_key")
+  title        String
+  body         String
+  readAt       DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+model MigrationBatch {
+  id          String                @id @default(uuid()) @db.Uuid
+  kind        MigrationKind
+  status      MigrationBatchStatus  @default(uploaded)
+  uploadedBy  String                @map("uploaded_by") @db.Uuid
+  reviewedBy  String?               @map("reviewed_by") @db.Uuid
+  reviewedAt  DateTime?             @map("reviewed_at") @db.Timestamptz(6)
+  committedAt DateTime?             @map("committed_at") @db.Timestamptz(6)
+  cutoverBy   String?               @map("cutover_by") @db.Uuid
+  cutoverAt   DateTime?             @map("cutover_at") @db.Timestamptz(6)
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  uploader User  @relation("MigrationUploader", fields: [uploadedBy], references: [id])
+  reviewer User? @relation("MigrationReviewer", fields: [reviewedBy], references: [id])
+  cutover  User? @relation("MigrationCutover", fields: [cutoverBy], references: [id])
+  rows     MigrationStagingRow[]
+
+  @@map("migration_batches")
+}
+
+model MigrationStagingRow {
+  id                 String                   @id @default(uuid()) @db.Uuid
+  batchId            String                   @map("batch_id") @db.Uuid
+  rowNo              Int                      @map("row_no")
+  payloadJson        Json                     @map("payload_json")
+  normalizedJson     Json?                    @map("normalized_json")
+  validationStatus   StagingValidationStatus  @default(pending) @map("validation_status")
+  errorCodes         String[]                 @map("error_codes")
+  targetId           String?                  @map("target_id") @db.Uuid
+  createdAt          DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  batch MigrationBatch @relation(fields: [batchId], references: [id])
+
+  @@unique([batchId, rowNo])
+  @@map("migration_staging_rows")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorId     String?  @map("actor_id") @db.Uuid
+  action      String
+  resource    String
+  resourceId  String?  @map("resource_id") @db.Uuid
+  payloadJson Json     @map("payload_json")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor User? @relation(fields: [actorId], references: [id])
+
+  @@index([createdAt])
+  @@index([resource, resourceId])
+  @@map("audit_logs")
+}
+
+model FeatureFlag {
+  key       String   @id
+  enabled   Boolean  @default(false)
+  rollouts  Json     @default("{}")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("feature_flags")
+}
+
+// 降级表（仅 OCCUPANCY_MODE=period_unique 时由 0001_init 的条件分支创建，默认不建）
+// reservation_period_slots (
+//   reservation_id uuid, group_id uuid, lab_id uuid, date date, period_id uuid,
+//   UNIQUE (lab_id, date, period_id) WHERE parent status pending|approved
+// )

@@ -1,0 +1,72 @@
+<view class="page">
+  <view class="hero">
+    <view class="hero-school">成都市第二十中学校</view>
+    <view class="hero-title">注册学校账号</view>
+    <view class="hero-sub">学生用班级＋姓名，教师用身份证号码</view>
+  </view>
+
+  <block wx:if="{{success}}">
+    <view class="card">
+      <view class="card-title">{{success.autoApproved ? '账号已开通' : '申请已提交'}}</view>
+      <view class="meta tip">{{success.message}}</view>
+      <view class="field">
+        <view class="field-label">登录账号</view>
+        <view class="input input-static">{{success.principal}}</view>
+      </view>
+      <button class="btn btn-block" bindtap="goLogin">去登录</button>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view class="switch">
+      <view class="switch-item {{role === 'student' ? 'switch-on' : ''}}" data-role="student" bindtap="switchRole">我是学生</view>
+      <view class="switch-item {{role === 'teacher' ? 'switch-on' : ''}}" data-role="teacher" bindtap="switchRole">我是教师</view>
+    </view>
+
+    <view class="card">
+      <block wx:if="{{role === 'student'}}">
+        <view class="meta tip">班级＋姓名即为登录账号；在学校名单内的同学提交后直接开通。</view>
+        <view class="field">
+          <view class="field-label">班级<text class="req">*</text></view>
+          <input class="input" value="{{class_name}}" placeholder="如：高一二班" bindinput="onClass" />
+        </view>
+      </block>
+      <block wx:else>
+        <view class="meta tip">18 位身份证号码即为登录账号，不带 G 前缀；提交后由实验员审核。</view>
+        <view class="field">
+          <view class="field-label">身份证号码<text class="req">*</text></view>
+          <input class="input" maxlength="18" value="{{principal}}" placeholder="18 位身份证号码" bindinput="onPrincipal" />
+        </view>
+      </block>
+
+      <view class="field">
+        <view class="field-label">姓名<text class="req">*</text></view>
+        <input class="input" value="{{name}}" placeholder="与学籍 / 教师档案一致的姓名" bindinput="onName" />
+      </view>
+      <view class="field">
+        <view class="field-label">密码<text class="req">*</text></view>
+        <input class="input" password="{{!showPassword}}" value="{{password}}" placeholder="至少 8 位" bindinput="onPassword" />
+        <view class="meta show-toggle" bindtap="togglePassword">{{showPassword ? '隐藏密码' : '显示密码'}}</view>
+      </view>
+      <view class="field">
+        <view class="field-label">确认密码<text class="req">*</text></view>
+        <input class="input" password value="{{confirmPassword}}" placeholder="再输入一次密码" bindinput="onConfirm" />
+      </view>
+
+      <button class="btn btn-block" loading="{{loading}}" disabled="{{loading}}" bindtap="submit">
+        {{loading ? '正在提交…' : '提交注册'}}
+      </button>
+    </view>
+
+    <view class="footnote">
+      学生名单由实验员导入，名单内免审核；名单外与教师账号均需实验员审核。未成年人信息仅用于校内身份核验。
+    </view>
+    <view class="register-link" bindtap="goLogin">已有账号？返回登录 ›</view>
+  </block>
+
+  <view wx:if="{{error}}" class="error-box">
+    <text>{{error}}</text>
+  </view>
+
+  <view class="safe-bottom"></view>
+</view>

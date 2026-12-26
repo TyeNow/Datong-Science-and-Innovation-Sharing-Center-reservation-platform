@@ -1,0 +1,151 @@
+<view class="page">
+  <view class="v2-hero">
+    <view class="v2-hero-eyebrow">PROJECT · {{project.school_year}}</view>
+    <view class="v2-hero-title">{{project.title}}</view>
+    <view class="v2-hero-sub">{{project.summary_text}}</view>
+    <view class="v2-hero-stats">
+      <view class="v2-hero-stat">
+        <text class="v2-hero-num">{{project.record_count}}</text>
+        <text class="v2-hero-label">档案版本</text>
+      </view>
+      <view class="v2-hero-stat">
+        <text class="v2-hero-num">{{project.class_label}}</text>
+        <text class="v2-hero-label">班级</text>
+      </view>
+      <view class="v2-hero-stat">
+        <text class="v2-hero-num">{{project.owner_name}}</text>
+        <text class="v2-hero-label">负责人</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="v2-block">
+    <view class="v2-actions">
+      <button class="btn" bindtap="openRecord">新增档案版本</button>
+      <button class="btn btn-ghost" bindtap="openRubric">查看量规</button>
+    </view>
+    <view class="v2-hint">Word / Excel / PDF / 文本 / 图片，单个不超过 10MB。附件从微信聊天记录中选择。</view>
+  </view>
+
+  <view class="v2-section-title">实验过程时间线</view>
+  <view class="v2-block">
+    <view wx:if="{{loading}}"><empty-state loading="{{true}}" /></view>
+    <view wx:elif="{{records.length === 0}}">
+      <empty-state text="还没有实验档案，点「新增档案版本」开始" actionText="新增档案" bind:action="openRecord" />
+    </view>
+    <view wx:else>
+      <view wx:for="{{records}}" wx:key="id" class="v2-record-block">
+        <view class="v2-item-foot">
+          <view class="v2-tags">
+            <text class="v2-ver">v{{item.version_no}}</text>
+            <text class="v2-tag v2-tag-gray">{{item.created_text}}</text>
+          </view>
+        </view>
+        <view wx:for="{{item.blocks}}" wx:for-item="b" wx:key="key" class="v2-fieldbox {{b.warn ? 'v2-fieldbox-warn' : ''}}">
+          <text class="v2-fieldbox-label">{{b.label}}</text>
+          <text class="v2-fieldbox-text">{{b.text}}</text>
+        </view>
+
+        <view wx:for="{{item.attachments}}" wx:for-item="a" wx:key="id" class="v2-attach">
+          <text class="v2-attach-name">{{a.file_name}}</text>
+          <text class="v2-attach-btn" data-id="{{a.id}}" data-img="{{a.is_img}}" data-name="{{a.file_name}}" bindtap="openAttachment">打开</text>
+          <text class="v2-attach-btn" data-id="{{a.id}}" bindtap="deleteAttachment">删除</text>
+        </view>
+
+        <view wx:for="{{item.assessments}}" wx:for-item="s" wx:key="id" class="v2-fieldbox">
+          <text class="v2-fieldbox-label">{{s.role_label}} · {{s.assessor_name}} · {{s.round_label}}</text>
+          <text class="v2-fieldbox-text">{{s.scores_text}}</text>
+          <text wx:if="{{s.comment}}" class="v2-fieldbox-text">{{s.comment}}</text>
+        </view>
+
+        <view class="v2-actions">
+          <button class="btn btn-ghost btn-sm" data-id="{{item.id}}" bindtap="editRecord">编辑</button>
+          <button class="btn btn-ghost btn-sm" data-id="{{item.id}}" bindtap="chooseFile">传附件</button>
+          <button class="btn btn-ghost btn-sm" data-id="{{item.id}}" bindtap="openScore">评价</button>
+        </view>
+      </view>
+    </view>
+  </view>
+  <view class="safe-bottom"></view>
+
+  <!-- 档案编辑弹层 -->
+  <view wx:if="{{showRecord}}" class="v2-mask" bindtap="closeRecord">
+    <view class="v2-sheet v2-sheet-tall" catchtap="noop">
+      <view class="card-title">{{editingId ? '编辑实验档案' : '新增档案版本'}}</view>
+      <scroll-view scroll-y class="v2-sheet-scroll">
+        <view class="v2-form">
+          <view wx:for="{{fields}}" wx:key="key" class="v2-field">
+            <text class="v2-label">{{item.label}}</text>
+            <textarea class="textarea" maxlength="4000" placeholder="{{item.placeholder}}"
+              value="{{item.value}}" data-index="{{index}}" bindinput="onFieldInput" auto-height />
+          </view>
+        </view>
+      </scroll-view>
+      <view class="v2-actions">
+        <button class="btn btn-ghost" bindtap="closeRecord">取消</button>
+        <button class="btn" disabled="{{saving}}" bindtap="saveRecord">{{saving ? '保存中…' : '保存'}}</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 评分弹层 -->
+  <view wx:if="{{showScore}}" class="v2-mask" bindtap="closeScore">
+    <view class="v2-sheet v2-sheet-tall" catchtap="noop">
+      <view class="card-title">按量规评价</view>
+      <scroll-view scroll-y class="v2-sheet-scroll">
+        <view class="v2-field">
+          <text class="v2-label">评价身份</text>
+          <view class="v2-chips">
+            <view wx:for="{{roleOptions}}" wx:key="key" class="v2-chip {{scoreRole === item.key ? 'v2-chip-on' : ''}}"
+              data-key="{{item.key}}" bindtap="pickRole">{{item.label}}</view>
+          </view>
+        </view>
+        <view class="v2-field">
+          <text class="v2-label">轮次</text>
+          <view class="v2-chips">
+            <view wx:for="{{roundOptions}}" wx:key="key" class="v2-chip {{scoreRound === item.key ? 'v2-chip-on' : ''}}"
+              data-key="{{item.key}}" bindtap="pickRound">{{item.label}}</view>
+          </view>
+        </view>
+        <view wx:for="{{scoreDims}}" wx:key="key" class="v2-field">
+          <text class="v2-label">{{item.key}} {{item.label}}</text>
+          <view class="v2-chips">
+            <view wx:for="{{item.levelOptions}}" wx:for-item="lv" wx:key="key"
+              class="v2-chip {{item.selected === lv.key ? 'v2-chip-on' : ''}}"
+              data-index="{{index}}" data-level="{{lv.key}}" bindtap="pickLevel">{{lv.key}} {{lv.label}}</view>
+          </view>
+          <text class="v2-hint">{{item.anchorText}}</text>
+        </view>
+        <view class="v2-field">
+          <text class="v2-label">评语（写明依据的证据）</text>
+          <textarea class="textarea" maxlength="2000" placeholder="避免只给等级" value="{{scoreComment}}" bindinput="onComment" />
+        </view>
+      </scroll-view>
+      <view class="v2-actions">
+        <button class="btn btn-ghost" bindtap="closeScore">取消</button>
+        <button class="btn" disabled="{{saving}}" bindtap="saveScore">提交评价</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 量规弹层 -->
+  <view wx:if="{{showRubric}}" class="v2-mask" bindtap="closeRubric">
+    <view class="v2-sheet v2-sheet-tall" catchtap="noop">
+      <view class="card-title">创新思维评价量规 {{rubricVersion}}</view>
+      <scroll-view scroll-y class="v2-sheet-scroll">
+        <view wx:for="{{rubricDims}}" wx:key="key" class="v2-rubric-dim">
+          <view class="v2-dim-head">
+            <text class="v2-dim-key">{{item.key}}</text>
+            <text class="v2-dim-name">{{item.label}}</text>
+          </view>
+          <view class="v2-hint">{{item.source}} · {{item.what}}</view>
+          <view wx:for="{{item.levelList}}" wx:for-item="lv" wx:key="key" class="v2-rubric-level">
+            {{lv.key}} {{lv.label}}　{{lv.text}}
+          </view>
+        </view>
+        <view class="v2-foot">D1–D3 对应新课标科学思维，D4–D6 借 TTCT 维度迁移；不含题目、不自动计分。</view>
+      </scroll-view>
+      <view class="v2-actions"><button class="btn" bindtap="closeRubric">知道了</button></view>
+    </view>
+  </view>
+</view>

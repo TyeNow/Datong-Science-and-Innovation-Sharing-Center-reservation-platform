@@ -1,0 +1,51 @@
+<view class="page">
+  <view class="ai-head">
+    <view class="ai-mark">
+      <view class="ai-dot"></view><view class="ai-dot"></view><view class="ai-dot"></view>
+      <view class="ai-line"></view>
+    </view>
+    <view class="ai-head-text">
+      <view class="ai-head-title">科创助手</view>
+      <view class="ai-head-sub">{{providerName || '实验室预约 · 开放课 · 成果'}}</view>
+    </view>
+    <view class="ai-new" bindtap="newChat">新会话</view>
+  </view>
+
+  <view class="card">
+    <view class="bubble bubble-bot">{{welcome}}</view>
+    <block wx:for="{{messages}}" wx:key="index">
+      <view class="bubble {{item.role === 'user' ? 'bubble-user' : 'bubble-bot'}}">{{item.content}}</view>
+    </block>
+    <view wx:if="{{busy}}" class="bubble bubble-bot">正在思考…</view>
+
+    <view wx:if="{{!loggedIn}}" class="login-gate">
+      <view class="login-title">登录后即可使用科创助手</view>
+      <view class="login-desc">为保护校内数据与模型额度，助手仅对已登录师生开放。</view>
+      <button class="login-btn" bindtap="goLogin">去登录</button>
+    </view>
+
+    <view wx:if="{{loggedIn && !enabled}}" class="notice">助手尚未启用，请联系管理员在后台「AI 助手设置」中配置模型服务。</view>
+    <view wx:if="{{error}}" class="notice notice-err">{{error}}</view>
+    <view wx:if="{{messages.length > 0}}" class="clear-link" bindtap="newChat">清空当前会话</view>
+  </view>
+
+  <view wx:if="{{messages.length === 0 && enabled && loggedIn}}" class="quick">
+    <view wx:for="{{quickAsks}}" wx:key="*this" class="quick-chip" data-q="{{item}}" bindtap="send">{{item}}</view>
+  </view>
+
+  <view class="card input-card">
+    <input
+      class="input"
+      value="{{input}}"
+      disabled="{{!enabled || !loggedIn || busy}}"
+      placeholder="{{!loggedIn ? '请先登录' : (!enabled ? '助手未启用' : '输入你的问题…')}}"
+      confirm-type="send"
+      bindinput="onInput"
+      bindconfirm="send"
+    />
+    <button class="btn" disabled="{{!enabled || !loggedIn || busy || !input}}" bindtap="send">{{busy ? '…' : '发送'}}</button>
+  </view>
+
+  <view class="footnote">回答由 AI 生成，具体预约与审核状态请以系统内记录为准。</view>
+  <view id="ai-end" class="safe-bottom"></view>
+</view>

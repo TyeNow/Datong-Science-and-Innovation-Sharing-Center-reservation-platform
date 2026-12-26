@@ -1,0 +1,73 @@
+<view class="page">
+  <view class="hero">
+    <view class="hero-title">{{loggedIn ? user.name : '未登录'}}</view>
+    <view class="hero-sub">{{loggedIn ? roleLabel + (user.principal ? ' · ' + user.principal : '') : '登录后可预约实验室、报名开放课'}}</view>
+  </view>
+
+  <empty-state wx:if="{{!loggedIn}}" text="用学校账号登录" actionText="去登录" bind:action="goLogin" />
+
+  <block wx:else>
+    <view class="card">
+      <view class="row" bindtap="goRequests">
+        <text class="row-label">我的实验</text>
+        <text class="row-value">预约与自主实验申请 ›</text>
+      </view>
+      <view class="row" bindtap="goCourses">
+        <text class="row-label">开放实验课</text>
+        <text class="row-value">浏览与报名 ›</text>
+      </view>
+      <view class="row" bindtap="goNotifications">
+        <text class="row-label">通知</text>
+        <text class="row-value">{{unread > 0 ? unread + ' 条未读' : '暂无未读'}} ›</text>
+      </view>
+      <view class="row" wx:if="{{user.role !== 'student'}}" bindtap="goBooking">
+        <text class="row-label">预约实验室</text>
+        <text class="row-value">教师预约 ›</text>
+      </view>
+      <view class="row" bindtap="goV2">
+        <text class="row-label">科创成长证据</text>
+        <text class="row-value">随手记 · 课题 · 成长报告 ›</text>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="row" bindtap="toggleChange">
+        <text class="row-label">修改密码</text>
+        <text class="row-value">{{showChange ? '收起' : '修改'}} ›</text>
+      </view>
+      <block wx:if="{{showChange}}">
+        <view class="field">
+          <view class="field-label">当前密码</view>
+          <input class="input" password value="{{oldPassword}}" bindinput="onOld" />
+        </view>
+        <view class="field">
+          <view class="field-label">新密码（至少 8 位）</view>
+          <input class="input" password value="{{newPassword}}" bindinput="onNew" />
+        </view>
+        <view class="field">
+          <view class="field-label">确认新密码</view>
+          <input class="input" password value="{{confirmPassword}}" bindinput="onConfirm" />
+        </view>
+        <button class="btn btn-block" loading="{{changing}}" disabled="{{changing}}" bindtap="submitChange">
+          {{changing ? '提交中…' : '确认修改'}}
+        </button>
+      </block>
+    </view>
+
+    <view class="card">
+      <view class="row" bindtap="unbindWx">
+        <text class="row-label">微信绑定</text>
+        <text class="row-value">解绑本微信 ›</text>
+      </view>
+      <view class="meta note">解绑后可以用其他微信重新绑定同一账号。</view>
+    </view>
+
+    <button class="btn btn-block btn-danger" bindtap="logout">退出登录</button>
+  </block>
+
+  <view class="footnote">
+    成都市第二十中学校 · 大同科创共享中心
+    <view>小程序 v{{version}}</view>
+  </view>
+  <view class="safe-bottom"></view>
+</view>

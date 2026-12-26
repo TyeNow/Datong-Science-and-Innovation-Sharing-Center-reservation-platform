@@ -1,0 +1,8 @@
+@import "../login/login.wxss";
+
+.input-static {
+  display: flex;
+  align-items: center;
+  color: var(--accent);
+  font-weight: 600;
+}

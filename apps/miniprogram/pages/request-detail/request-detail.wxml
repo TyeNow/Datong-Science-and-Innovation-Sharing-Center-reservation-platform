@@ -1,0 +1,57 @@
+<view class="page">
+  <empty-state wx:if="{{loading}}" loading="{{true}}" />
+  <empty-state wx:elif="{{error}}" text="{{error}}" actionText="重新加载" bind:action="load" />
+
+  <block wx:elif="{{item}}">
+    <view class="hero">
+      <view class="hero-kicker">
+        <status-tag status="{{item.status}}" reasonType="{{item.reject_reason_code}}" />
+      </view>
+      <view class="hero-title">{{item.title}}</view>
+      <view class="hero-sub">{{labName}} {{rangeText}}</view>
+    </view>
+
+    <view class="card">
+      <view class="row">
+        <text class="row-label">申请人</text>
+        <text class="row-value">{{item.user_name || '本人'}}{{item.class_or_group ? ' · ' + item.class_or_group : ''}}</text>
+      </view>
+      <view class="row" wx:if="{{dayText}}">
+        <text class="row-label">日期</text>
+        <text class="row-value">{{dayText}}</text>
+      </view>
+      <view class="row" wx:if="{{periodText}}">
+        <text class="row-label">节次</text>
+        <text class="row-value">{{periodText}}</text>
+      </view>
+      <view class="row">
+        <text class="row-label">反馈期限</text>
+        <text class="row-value">{{dueText}}</text>
+      </view>
+      <view class="row" wx:if="{{createdText}}">
+        <text class="row-label">提交时间</text>
+        <text class="row-value">{{createdText}}</text>
+      </view>
+    </view>
+
+    <view class="card" wx:if="{{item.description}}">
+      <view class="card-title">实验方案</view>
+      <text class="desc">{{item.description}}</text>
+    </view>
+
+    <view class="card" wx:if="{{item.status === 'rejected'}}">
+      <view class="card-title">未通过原因</view>
+      <view class="reject">{{rejectText || '实验员未填写详细原因，请联系实验员了解'}}</view>
+      <view class="meta" wx:if="{{item.comment}}">{{item.comment}}</view>
+    </view>
+
+    <view class="card" wx:if="{{item.sla_overdue && item.status === 'pending'}}">
+      <text class="sla">已超过 2 个工作日的反馈期限，可联系实验员催办。</text>
+    </view>
+
+    <button wx:if="{{canWithdraw}}" class="btn btn-block btn-danger" bindtap="withdraw">撤回申请</button>
+    <button class="btn btn-block btn-quiet" bindtap="backToList">返回我的实验</button>
+  </block>
+
+  <view class="safe-bottom"></view>
+</view>
