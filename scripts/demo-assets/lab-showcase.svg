@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="LAB 11 · SHOWCASE HALL">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#152238"/><stop offset="1" stop-color="#263754"/></linearGradient>
+  <linearGradient id="ac" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#fbbf24"/></linearGradient>
+  <radialGradient id="glow" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#60a5fa" stop-opacity="0.28"/><stop offset="1" stop-color="#60a5fa" stop-opacity="0"/></radialGradient>
+  <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1"/></pattern>
+</defs>
+<rect width="800" height="500" rx="24" fill="url(#bg)"/>
+<rect width="800" height="500" rx="24" fill="url(#grid)"/>
+<ellipse cx="400" cy="230" rx="360" ry="230" fill="url(#glow)"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<g stroke="#f4f7f6" stroke-width="4">
+  <path d="M150 60 L300 380 L60 380 Z" fill="#fbbf24" fill-opacity="0.12" stroke="none"/>
+  <path d="M650 60 L740 380 L500 380 Z" fill="#60a5fa" fill-opacity="0.12" stroke="none"/>
+  <rect x="200" y="95" width="400" height="235" rx="18" fill="#0f1b2d" stroke="#60a5fa" stroke-width="5"/>
+  <rect x="235" y="255" width="34" height="50" rx="4" fill="#60a5fa" stroke="none"/>
+  <rect x="285" y="225" width="34" height="80" rx="4" fill="#60a5fa" stroke="none"/>
+  <rect x="335" y="195" width="34" height="110" rx="4" fill="#fbbf24" stroke="none"/>
+  <path d="M235 175 C285 165 320 130 370 140 S470 120 540 125" fill="none" stroke="#fbbf24" stroke-width="5"/>
+  <path d="M330 330h140l24 65H306z" fill="#fbbf24" fill-opacity="0.9" stroke="none"/>
+  <rect x="100" y="395" width="600" height="12" rx="6" fill="#9fc6cf" stroke="none"/>
+  <circle cx="140" cy="440" r="14" fill="#f4f7f6" fill-opacity="0.2" stroke="none"/><circle cx="210" cy="440" r="14" fill="#f4f7f6" fill-opacity="0.2" stroke="none"/><circle cx="590" cy="440" r="14" fill="#f4f7f6" fill-opacity="0.2" stroke="none"/><circle cx="660" cy="440" r="14" fill="#f4f7f6" fill-opacity="0.2" stroke="none"/>
+</g></g>
+<rect x="28" y="24" width="190" height="30" rx="15" fill="#0b1b22" fill-opacity="0.45" stroke="#ffffff" stroke-opacity="0.18"/>
+<text x="44" y="44" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#ffffff" fill-opacity="0.85" letter-spacing="1.5">LAB 11 · SHOWCASE HALL</text>
+<circle cx="748" cy="39" r="5" fill="#60a5fa"/><circle cx="730" cy="39" r="5" fill="#fbbf24" fill-opacity="0.7"/>
+</svg>

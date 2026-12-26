@@ -15,7 +15,12 @@ const artTechFestival = series('art-tech-festival', 17);
 const makerCourses = series('maker-courses', 15);
 const awards = series('awards', 3);
 
-export const SHOWCASE_GALLERIES: Record<string, ShowcaseGallery> = {
+// 独立体验站（GitHub Pages）不加载任何真实活动照片，图集映射置空；
+// 演示成果的正文与封面由 demo-api.js 以原创 SVG 矢量插画提供。
+const IS_DEMO_SITE =
+  typeof window !== 'undefined' && Boolean((window as unknown as { __DEMO_SITE__?: unknown }).__DEMO_SITE__);
+
+const ALL_SHOWCASE_GALLERIES: Record<string, ShowcaseGallery> = {
   '艺术科技节 · 创意作品展': {
     cover: artTechFestival[0],
     images: artTechFestival,
@@ -32,3 +37,5 @@ export const SHOWCASE_GALLERIES: Record<string, ShowcaseGallery> = {
     summary: '同创 AI 工作坊聘书颁发，以及科技节一等奖、特等奖获奖学生表彰。',
   },
 };
+
+export const SHOWCASE_GALLERIES: Record<string, ShowcaseGallery> = IS_DEMO_SITE ? {} : ALL_SHOWCASE_GALLERIES;

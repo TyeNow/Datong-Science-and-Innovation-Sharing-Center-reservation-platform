@@ -786,7 +786,7 @@ function LabPhotoCard({ lab }: { lab: PublicOverview['labs']['items'][number] })
     <article className="pub-card pub-lab-card" data-spotlight="">
       {images.length > 0 ? (
         <div className="pub-lab-photo">
-          <img src={images[i]} alt={`${lab.name} 实拍 ${i + 1}`} loading="lazy" />
+          <img src={images[i]} alt={`${lab.name} ${(window as unknown as { __DEMO_SITE__?: unknown }).__DEMO_SITE__ ? '插画' : '实拍'} ${i + 1}`} loading="lazy" />
           {images.length > 1 ? (
             <>
               <button

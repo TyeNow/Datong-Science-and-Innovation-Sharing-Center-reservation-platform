@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="LAB 07 · ELECTROMAGNETISM">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b1f1d"/><stop offset="1" stop-color="#4a3228"/></linearGradient>
+  <linearGradient id="ac" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb454"/><stop offset="1" stop-color="#5fd4ff"/></linearGradient>
+  <radialGradient id="glow" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#ffb454" stop-opacity="0.28"/><stop offset="1" stop-color="#ffb454" stop-opacity="0"/></radialGradient>
+  <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1"/></pattern>
+</defs>
+<rect width="800" height="500" rx="24" fill="url(#bg)"/>
+<rect width="800" height="500" rx="24" fill="url(#grid)"/>
+<ellipse cx="400" cy="230" rx="360" ry="230" fill="url(#glow)"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<g stroke="#f4f7f6" stroke-width="4">
+  <rect x="110" y="110" width="240" height="180" rx="20" fill="#0f1c26" stroke="#5fd4ff"/>
+  <path d="M128 200 C155 200 158 140 182 140 C206 140 208 260 234 260 C260 260 262 140 288 140 C314 140 316 260 334 200" fill="none" stroke="#ffb454" stroke-width="6"/>
+  <path d="M210 330h140v85H210z" fill="#ffffff" fill-opacity="0.1"/>
+  <path d="M225 320v105M235 320v105M245 320v105M255 320v105M265 320v105M275 320v105M285 320v105M295 320v105M305 320v105M315 320v105M325 320v105M335 320v105" stroke="#ffb454" stroke-width="5"/>
+  <path d="M160 370 C100 320 100 450 160 405M400 370 C460 320 460 450 400 405" fill="none" stroke="#5fd4ff" stroke-width="4"/>
+  <g transform="translate(505 120)">
+    <path d="M70 260V80a60 60 0 0 1 120 0v180h-40V80a20 20 0 0 0-40 0v180z" fill="#5fd4ff" fill-opacity="0.85"/>
+    <rect x="62" y="235" width="36" height="35" rx="5" fill="#ffb454"/><rect x="142" y="235" width="36" height="35" rx="5" fill="#ffb454"/>
+    <path d="M-20 50 C30 20 220 20 280 50M-25 110 C25 85 225 85 285 110M-15 170 C30 150 215 150 265 170" fill="none" stroke="#ffb454" stroke-dasharray="6 8" stroke-width="3"/>
+  </g>
+</g></g>
+<rect x="28" y="24" width="190" height="30" rx="15" fill="#0b1b22" fill-opacity="0.45" stroke="#ffffff" stroke-opacity="0.18"/>
+<text x="44" y="44" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#ffffff" fill-opacity="0.85" letter-spacing="1.5">LAB 07 · ELECTROMAGNETISM</text>
+<circle cx="748" cy="39" r="5" fill="#ffb454"/><circle cx="730" cy="39" r="5" fill="#5fd4ff" fill-opacity="0.7"/>
+</svg>
