@@ -162,14 +162,19 @@ export function LoginPage() {
                     disabled={demoLoadingKey !== null}
                     loading={demoLoadingKey === acc.principal}
                     onClick={(e) => { e.preventDefault(); void doDemoLogin(acc); }}
-                    style={{ height: 'auto', padding: '8px 12px', textAlign: 'left' }}
+                    style={{ height: 'auto', padding: '10px 12px', textAlign: 'left', whiteSpace: 'normal', display: 'block' }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8 }}>
-                      <span style={{ fontWeight: 600 }}>{acc.label} · {acc.name}</span>
-                      <span style={{ fontSize: 12, color: token.colorPrimary }}>一键进入 →</span>
-                    </div>
-                    <div style={{ fontSize: 12, color: token.colorTextSecondary, marginTop: 2 }}>
-                      账号：{acc.principal}　密码：{acc.password}
+                    <div style={{ display: 'block', width: '100%' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 600 }}>{acc.label} · {acc.name}</span>
+                        <span style={{ fontSize: 12, color: token.colorPrimary }}>一键进入 →</span>
+                      </div>
+                      <div style={{ fontSize: 12, color: token.colorTextSecondary, marginTop: 4, wordBreak: 'break-all' }}>
+                        账号：{acc.principal}
+                      </div>
+                      <div style={{ fontSize: 12, color: token.colorTextSecondary, marginTop: 2 }}>
+                        密码：{acc.password}
+                      </div>
                     </div>
                   </Button>
                 ))}
